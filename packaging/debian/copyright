@@ -1,0 +1,9 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: wineoffice
+Source: https://github.com/UsefulVideos/wineoffice
+
+Files: *
+Copyright: Wine contributors
+License: LGPL-2.1-or-later
+ This package is distributed under the GNU LGPL, version 2.1 or later.
+ See the upstream LICENSE and COPYING.LIB files for the complete text.

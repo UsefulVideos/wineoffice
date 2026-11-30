@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WineOffice
+Comment=Windows application compatibility runtime
+Exec=wineoffice
+Icon=wineoffice
+Terminal=true
+Categories=System;Emulator;

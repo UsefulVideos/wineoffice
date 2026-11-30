@@ -1,0 +1,9 @@
+/build/
+/wineoffice-build/
+/dist/
+/packaging/**/work/
+/packaging/**/output/
+*.AppImage
+*.pkg.tar.zst
+*.rpm
+*.deb

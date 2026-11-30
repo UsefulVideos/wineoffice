@@ -1,0 +1,20 @@
+name: wineoffice
+version: '1.0'
+summary: Isolated Wine runtime for Microsoft Office testing
+description: |
+  WineOffice is a Wine fork packaged separately from WineHQ Wine.
+  Office compatibility varies by release and is not guaranteed.
+base: core24
+confinement: classic
+grade: devel
+
+parts:
+  wineoffice:
+    plugin: dump
+    source: wineoffice
+    organize:
+      '*': opt/wineoffice/
+
+apps:
+  wineoffice:
+    command: opt/wineoffice/bin/wineoffice

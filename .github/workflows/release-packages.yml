@@ -1,0 +1,164 @@
+name: Build and publish WineOffice packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container:
+      image: registry.gitlab.winehq.org/wine/wine:debian-trixie
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Prepare the Wine build container
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y zstd xz-utils
+
+      - name: Build 32-bit and 64-bit WineOffice
+        run: |
+          set -euxo pipefail
+          mkdir -p build32 build64 stage dist
+          (
+            cd build64
+            ../configure --prefix=/opt/wineoffice --libdir=/opt/wineoffice/lib \
+              --enable-win64 --with-mingw
+          )
+          make -C build64 -j"$(nproc)"
+          (
+            cd build32
+            ../configure --prefix=/opt/wineoffice --libdir=/opt/wineoffice/lib \
+              --with-wine64=../build64 --with-mingw
+          )
+          make -C build32 -j"$(nproc)"
+          ./packaging/build-stage.sh "$GITHUB_WORKSPACE/build32" "$GITHUB_WORKSPACE/stage"
+          ./packaging/tarball/build.sh --stage-root "$GITHUB_WORKSPACE/stage" \
+            "$GITHUB_WORKSPACE/dist" zst
+          tar --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" \
+            --owner=0 --group=0 --numeric-owner --zstd \
+            -cf "$GITHUB_WORKSPACE/stage-transfer.tar.zst" -C "$GITHUB_WORKSPACE/stage" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wineoffice-build-products
+          path: |
+            stage-transfer.tar.zst
+            dist/*.tar.zst
+          compression-level: 0
+          retention-days: 2
+
+  packages-linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wineoffice-build-products
+          path: build-products
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder rpm zstd
+          sudo snap install snapcraft --classic
+          curl --fail --location \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
+            --output appimagetool
+          chmod 755 appimagetool
+          echo "$GITHUB_WORKSPACE" >> "$GITHUB_PATH"
+
+      - name: Prepare staged tree
+        run: |
+          mkdir -p stage dist
+          tar --zstd -xf build-products/stage-transfer.tar.zst -C stage
+          cp build-products/dist/wineoffice-*.tar.zst dist/
+
+      - name: Build Linux package formats
+        env:
+          APPIMAGETOOL: ${{ github.workspace }}/appimagetool
+        run: |
+          flatpak remote-add --user --if-not-exists flathub \
+            https://flathub.org/repo/flathub.flatpakrepo
+          ./packaging/appimage/build.sh stage dist
+          ./packaging/snap/build.sh stage dist
+          ./packaging/flatpak/build.sh stage dist
+          ./packaging/rpm/build.sh stage dist
+          ./packaging/debian/build.sh stage dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wineoffice-packages-linux
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  packages-arch:
+    needs: build
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Prepare Arch package tools
+        run: pacman -Syu --noconfirm --needed git base-devel shadow zstd
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wineoffice-build-products
+          path: build-products
+
+      - name: Build Arch package
+        env:
+          WINEOFFICE_REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir -p stage dist
+          tar --zstd -xf build-products/stage-transfer.tar.zst -C stage
+          useradd --create-home pkgbuild
+          chown -R pkgbuild:pkgbuild "$GITHUB_WORKSPACE"
+          runuser -u pkgbuild -- env WINEOFFICE_REPOSITORY="$WINEOFFICE_REPOSITORY" \
+            "$GITHUB_WORKSPACE/packaging/arch/build.sh" \
+            "$GITHUB_WORKSPACE/stage" "$GITHUB_WORKSPACE/dist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wineoffice-packages-arch
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  publish:
+    if: github.event_name == 'release'
+    needs: [packages-linux, packages-arch]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wineoffice-packages-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Upload packages to this repository's release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber

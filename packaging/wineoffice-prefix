@@ -1,0 +1,63 @@
+#!/bin/sh
+
+set -eu
+
+bindir=$(dirname -- "$(readlink -f -- "$0")")
+base=${WINEOFFICE_PREFIX_ROOT:-"${HOME:?HOME must be set}/.wineoffice"}
+
+usage()
+{
+    printf 'Usage:\n  %s create NAME win32|win64\n  %s run NAME -- COMMAND [ARG...]\n  %s debug NAME -- COMMAND [ARG...]\n' "$0" "$0" "$0" >&2
+    exit 2
+}
+
+[ "$#" -ge 1 ] || usage
+action=$1
+shift
+
+case "$action" in
+    create)
+        [ "$#" -eq 2 ] || usage
+        name=$1
+        arch=$2
+        case "$name" in ''|.|..|*/*) usage ;; esac
+        case "$arch" in win32|win64) ;; *) usage ;; esac
+        prefix=$base/$name
+        if [ -f "$prefix/system.reg" ]; then
+            printf 'Prefix already exists: %s\n' "$prefix" >&2
+            exit 1
+        fi
+        mkdir -p "$prefix"
+        WINEPREFIX=$prefix WINEARCH=$arch "$bindir/wineoffice-boot" --init
+        ;;
+    run|debug)
+        [ "$#" -ge 3 ] || usage
+        name=$1
+        shift
+        case "$name" in ''|.|..|*/*) usage ;; esac
+        [ "$1" = -- ] || usage
+        shift
+        [ "$#" -gt 0 ] || usage
+        prefix=$base/$name
+        if [ ! -f "$prefix/system.reg" ]; then
+            printf 'No initialized prefix at %s; create it first with: %s create NAME win32|win64\n' \
+                "$prefix" "$0" >&2
+            exit 1
+        fi
+        if [ "$action" = debug ]; then
+            logdir=$base/logs
+            mkdir -p "$logdir"
+            logfile=$logdir/${name}-$(date +%Y%m%d-%H%M%S)-$$.log
+            WINEPREFIX=$prefix
+            WINEDEBUG=${WINEDEBUG:-+timestamp,+pid,+tid,+seh,+loaddll}
+            export WINEPREFIX WINEDEBUG
+            printf 'Writing Wine trace to %s\n' "$logfile" >&2
+            "$bindir/wineoffice" "$@" >"$logfile" 2>&1
+            exit $?
+        fi
+        WINEPREFIX=$prefix
+        export WINEPREFIX
+        exec "$bindir/wineoffice" "$@"
+        ;;
+    *) usage ;;
+esac

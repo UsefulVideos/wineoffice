@@ -1,0 +1,6 @@
+#!/bin/sh
+
+set -eu
+
+appdir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+exec "$appdir/opt/wineoffice/bin/wineoffice" "$@"

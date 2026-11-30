@@ -1,0 +1,16 @@
+pkgname=wineoffice
+pkgver=1.0
+pkgrel=1
+pkgdesc='Isolated Wine runtime for Office application testing'
+arch=('x86_64')
+url="https://github.com/${WINEOFFICE_REPOSITORY:-UsefulVideos/wineoffice}"
+license=('LGPL-2.1-or-later')
+depends=('glibc' 'fontconfig' 'freetype2' 'libx11')
+source=('wineoffice-root.tar.xz')
+sha256sums=('SKIP')
+
+package() {
+    tar -xf "$srcdir/wineoffice-root.tar.xz" -C "$pkgdir"
+    install -d "$pkgdir/usr/bin"
+    ln -s /opt/wineoffice/bin/wineoffice "$pkgdir/usr/bin/wineoffice"
+}

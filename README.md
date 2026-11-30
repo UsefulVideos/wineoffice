@@ -10,32 +10,221 @@ be used for porting Windows code into native Unix executables.
 Wine is free software, released under the GNU LGPL; see the file
 LICENSE for the details.
 
+## WineOffice: isolated Wine build for Office testing
+
+This repository builds Wine; it does not bundle Microsoft Office or provide
+Office installers, licenses, or a guarantee that a particular Office release
+works. WineOffice is installed in `/opt/wineoffice`, separate from WineHQ's
+`wine` executable, libraries, and packages. Its user prefix defaults to
+`$HOME/.wineoffice`, not `$HOME/.wine`. Native packages expose a distinct
+`wineoffice` command and do not replace `/usr/bin/wine`.
+
+The Office-specific scripts in `packaging/` manage separate prefixes and
+diagnostic traces. They do not apply undocumented Office registry fixes or DLL
+overrides automatically. Compatibility for legacy Office (including 1990s
+releases, 16-bit and MSI installers), Office 2021, Office 2026, and
+Click-to-Run releases must be
+tested for the exact build, architecture, installer, and host distribution.
+This repository does not currently publish a verified compatibility matrix;
+modern Click-to-Run setup and licensing may have requirements that Wine does
+not implement.
+
+### Build out of tree
+
+Install Wine's normal build dependencies first. On Debian/Ubuntu, begin with
+the toolchain and common development packages below, then install any optional
+dependencies reported missing by `configure` and the 32-bit development
+libraries required by the chosen architecture:
+
+```
+sudo apt build-dep wine
+sudo apt install build-essential gcc-multilib g++-multilib flex bison \
+    pkg-config libx11-dev
+```
+
+The exact package names and optional dependencies vary by distribution; see
+the upstream [Wine build guide](https://gitlab.winehq.org/wine/wine/-/wikis/Building-Wine)
+and `./configure --help`. Keep the source checkout separate from the build
+directory:
+
+```
+mkdir -p ~/wineoffice-build
+cd ~/wineoffice-build
+~/wineoffice/configure --prefix=/opt/wineoffice
+make -j"$(nproc)"
+```
+
+On x86_64, a 32-bit build needs the distribution's multilib toolchain and
+libraries. For a WoW64 build that includes both x86 architectures, configure
+an independent build tree with
+`--enable-archs=i386,x86_64`; follow `configure --help` and the Wine build
+guide for the required MinGW compilers and dependencies. Keep different
+architecture configurations in separate out-of-tree build directories.
+`WINEARCH=win32` or `win64` selects a new prefix's architecture; it does not
+change the architecture of an already-created prefix or add missing build
+support. Win16 applications additionally require a compatible 32-bit x86
+build and Win16 support.
+
+For a direct install under `/opt/wineoffice`:
+
+```
+sudo make -C ~/wineoffice-build install
+sudo ~/wineoffice/packaging/install-launchers.sh /opt/wineoffice
+sudo ~/wineoffice/packaging/install-local-launcher.sh install
+```
+
+To omit the optional `/usr/local/bin/wineoffice` symlink, skip the last
+command and call `/opt/wineoffice/bin/wineoffice` directly. The symlink helper
+refuses to replace an unrelated file. Remove its link with
+`sudo ~/wineoffice/packaging/install-local-launcher.sh remove`.
+Build files should stay in `~/wineoffice-build` (or `build/`), both ignored by
+Git.
+
+### Isolated Office prefixes and diagnostics
+
+Create one prefix per product/version. Use `win32` for a 32-bit Office build
+and `win64` for a 64-bit build; on WoW64, `win64` prefixes can run 32-bit
+programs only when that build supports both architectures:
+
+```
+wineoffice-prefix create office-2003 win32
+wineoffice-prefix create office-2010 win32
+wineoffice-prefix create office-2021 win64
+wineoffice-prefix run office-2003 -- start /unix /path/to/setup.exe
+wineoffice-prefix run office-2021 -- start /unix /path/to/setup.exe
+```
+
+`wineoffice-prefix` is installed in `/opt/wineoffice/bin`. If the optional
+command link is not installed, invoke it by its full path. The default wrapper
+uses `$HOME/.wineoffice`; `wineoffice-prefix` stores named prefixes underneath
+that directory. A caller-provided `WINEPREFIX` always takes precedence for
+direct `wineoffice` calls. Prefixes are independent from WineHQ Wine.
+
+Use the installer included with the Office media (for example, an MSI through
+`wineoffice msiexec /i ...`) and retain the appropriate Microsoft license.
+When a specific application needs a native DLL, first install it from a
+legitimate source and test in a disposable prefix. DLL overrides are
+application/version-specific; do not copy random DLLs into Wine's install
+tree. For example, an override can be set for one prefix with:
+
+```
+WINEPREFIX="$HOME/.wineoffice/office-2010" \
+    wineoffice reg add 'HKCU\Software\Wine\DllOverrides' \
+    /v riched20 /d native,builtin /f
+```
+
+The same registry mechanism applies to components such as `msxml` or VC
+runtimes, but no override is recommended globally. Use `winetricks` only for
+components it can legally obtain and whose effect you understand. To capture a
+targeted trace:
+
+```
+WINEDEBUG=+msi,+loaddll \
+    wineoffice-prefix debug office-2010 -- msiexec /i /path/to/setup.msi
+```
+
+The helper writes the output under `$HOME/.wineoffice/logs/`; set
+`WINEDEBUG` to narrower channels when possible. For an ordinary launch, a
+caller can also use standard Wine environment variables such as `WINEDEBUG`,
+`WINEPREFIX`, `WINEDLLPATH`, and `LD_LIBRARY_PATH`.
+
+### Build packages
+
+All package recipes consume a staged install tree. Build the tree once from an
+out-of-tree build configured with `--prefix=/opt/wineoffice`:
+
+```
+mkdir -p ~/wineoffice-build
+cd ~/wineoffice-build
+~/wineoffice/configure --prefix=/opt/wineoffice
+make -j"$(nproc)"
+mkdir -p ~/wineoffice-stage
+~/wineoffice/packaging/build-stage.sh ~/wineoffice-build ~/wineoffice-stage
+```
+
+The staging directory must be empty. It is not the source tree and does not
+install anything onto the host. Choose an output directory, such as
+`~/wineoffice-dist`, and run the relevant recipe:
+
+```
+mkdir -p ~/wineoffice-dist
+~/wineoffice/packaging/tarball/build.sh ~/wineoffice-build ~/wineoffice-dist zst
+~/wineoffice/packaging/tarball/build.sh ~/wineoffice-build ~/wineoffice-dist xz
+~/wineoffice/packaging/appimage/build.sh ~/wineoffice-stage ~/wineoffice-dist
+~/wineoffice/packaging/snap/build.sh ~/wineoffice-stage ~/wineoffice-dist
+~/wineoffice/packaging/flatpak/build.sh ~/wineoffice-stage ~/wineoffice-dist
+~/wineoffice/packaging/rpm/build.sh ~/wineoffice-stage ~/wineoffice-dist
+~/wineoffice/packaging/debian/build.sh ~/wineoffice-stage ~/wineoffice-dist
+~/wineoffice/packaging/arch/build.sh ~/wineoffice-stage ~/wineoffice-dist
+```
+
+The GitHub Actions workflow builds the 32/64-bit Wine tree and creates all
+package formats when a GitHub Release is published. Use its manual dispatch
+to validate packaging without publishing. In forks, release assets are
+uploaded to the repository that owns the release; Arch metadata defaults to
+`UsefulVideos/wineoffice` for local builds and follows `GITHUB_REPOSITORY` in
+Actions.
+
+Install the corresponding packaging tools (`zstd`, `appimagetool`,
+`snapcraft`, `flatpak-builder`, `rpmbuild`, `dpkg-deb`, or Arch `makepkg`).
+The tarball contains `INSTALL.sh` and `UNINSTALL.sh`; its installer requires
+root to copy files under `/opt`. Extract it and run the installer with:
+
+```
+mkdir -p ~/wineoffice-package
+tar --zstd -xf wineoffice-*.tar.zst -C ~/wineoffice-package
+cd ~/wineoffice-package
+sudo ./INSTALL.sh
+```
+
+`sudo ./UNINSTALL.sh` removes only the marked `/opt/wineoffice` installation
+after confirmation; it leaves user prefixes alone. RPM, DEB, and Arch packages
+place the payload under `/opt/wineoffice` and provide `/usr/bin/wineoffice`,
+never `/usr/bin/wine`. The tarball offers `/usr/local/bin/wineoffice` when no
+conflicting path exists. After installing the Flatpak bundle, launch it with
+`flatpak run org.wineoffice.WineOffice`.
+
+AppImage, Snap, and Flatpak recipes are experimental packaging scaffolding.
+They collect the `/opt/wineoffice` tree inside each format, but must be
+validated on each target platform: Wine may depend on host graphics/audio
+libraries, and its configured install prefix, runtime, and sandbox permissions
+can affect relocation. Snap uses classic confinement; Flatpak has a limited
+permission set and may need changes for a given desktop. These recipes are not
+claims that the formats are self-contained or that a given Office installer
+works. Native RPM/DEB/Arch packages likewise require the host's runtime
+libraries. The DEB and Arch recipes provide baseline dependencies; add package
+dependencies for optional libraries enabled in the build on the target
+distribution.
+
 
 ## QUICK START
 
-From the top-level directory of the Wine source (which contains this file),
-run:
+From an out-of-tree build directory, configure the separate WineOffice prefix
+and build:
 
 ```
-./configure
+mkdir -p ~/wineoffice-build
+cd ~/wineoffice-build
+~/wineoffice/configure --prefix=/opt/wineoffice
 make
 ```
 
-Then either install Wine:
+Install the build and its named launchers:
 
 ```
-make install
+sudo make install
+sudo ~/wineoffice/packaging/install-launchers.sh /opt/wineoffice
+sudo ~/wineoffice/packaging/install-local-launcher.sh install
 ```
 
-Or run Wine directly from the build directory:
+Or run it without installing:
 
 ```
-./wine notepad
+/path/to/wineoffice-build/wine notepad
 ```
 
-Run programs as `wine program`. For more information and problem
-resolution, read the rest of this file, the Wine man page, and
-especially the wealth of information found at https://www.winehq.org.
+Installed programs can be run with `wineoffice program`. See the prefix,
+packaging, and troubleshooting sections below.
 
 
 ## REQUIREMENTS
@@ -90,15 +279,19 @@ support kernel threads may be supported in the future.
 
 ## COMPILATION
 
-To build Wine, do:
+Use an out-of-tree build for WineOffice:
 
 ```
-./configure
+mkdir -p ~/wineoffice-build
+cd ~/wineoffice-build
+~/wineoffice/configure --prefix=/opt/wineoffice
 make
 ```
 
-This will build the program "wine" and numerous support libraries/binaries.
-The program "wine" will load and run Windows executables.
+This builds Wine's `wine` executable and support libraries under a
+configuration that installs separately in `/opt/wineoffice`. The
+`wineoffice` wrapper selects those files and defaults to an isolated user
+prefix.
 The library "libwine" ("Winelib") can be used to compile and link
 Windows source code under Unix.
 
@@ -109,16 +302,11 @@ For more information, see https://gitlab.winehq.org/wine/wine/-/wikis/Building-W
 
 ## SETUP
 
-Once Wine has been built correctly, you can do `make install`; this
-will install the wine executable and libraries, the Wine man page, and
-other needed files.
-
-Don't forget to uninstall any conflicting previous Wine installation
-first.  Try either `dpkg -r wine` or `rpm -e wine` or `make uninstall`
-before installing.
-
-Once installed, you can run the `winecfg` configuration tool. See the
-Support area at https://www.winehq.org/ for configuration hints.
+Once built, `sudo make install` installs under the configured
+`/opt/wineoffice` prefix. Do not configure this build with `/usr` or
+`/usr/local`; it should coexist with WineHQ's packages. Install the optional
+`/usr/local/bin/wineoffice` link as described above, then use
+`wineoffice-cfg` to run the configuration tool.
 
 
 ## RUNNING PROGRAMS
@@ -126,17 +314,17 @@ Support area at https://www.winehq.org/ for configuration hints.
 When invoking Wine, you may specify the entire path to the executable,
 or a filename only.
 
-For example, to run Notepad:
+For example, to run Notepad with the default isolated prefix:
 
 ```
-wine notepad            (using the search Path as specified in
-wine notepad.exe         the registry to locate the file)
+wineoffice notepad            (using the search Path as specified in
+wineoffice notepad.exe         the registry to locate the file)
 
-wine c:\\windows\\notepad.exe      (using DOS filename syntax)
+wineoffice c:\\windows\\notepad.exe      (using DOS filename syntax)
 
-wine ~/.wine/drive_c/windows/notepad.exe  (using Unix filename syntax)
+wineoffice ~/.wineoffice/drive_c/windows/notepad.exe  (using Unix filename syntax)
 
-wine notepad.exe readme.txt          (calling program with parameters)
+wineoffice notepad.exe readme.txt          (calling program with parameters)
 ```
 
 Wine is not perfect, so some programs may crash. If that happens you
