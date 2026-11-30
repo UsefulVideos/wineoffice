@@ -4,6 +4,16 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published release tag to update
+        required: false
+        type: string
+      publish_release:
+        description: Upload generated package assets to the selected release
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -149,7 +159,7 @@ jobs:
           retention-days: 2
 
   publish:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || (inputs.publish_release && inputs.release_tag != '')
     needs: [packages-linux, packages-arch]
     runs-on: ubuntu-24.04
     permissions:
@@ -161,8 +171,21 @@ jobs:
           merge-multiple: true
           path: release-assets
 
+      - name: Verify all requested package formats
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          required = (".deb", ".rpm", ".pkg.tar.zst", ".snap", ".flatpak", ".AppImage")
+          files = [path.name for path in Path("release-assets").iterdir() if path.is_file()]
+          missing = [suffix for suffix in required if not any(name.endswith(suffix) for name in files)]
+          if missing:
+              raise SystemExit(f"Missing package formats: {', '.join(missing)}")
+          print("Verified package formats: " + ", ".join(required))
+          PY
+
       - name: Upload packages to this repository's release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          GH_RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+        run: gh release upload "$GH_RELEASE_TAG" release-assets/* --clobber

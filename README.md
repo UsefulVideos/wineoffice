@@ -94,27 +94,29 @@ Git.
 ### VS Code build task
 
 Open this checkout as the VS Code workspace and press `Ctrl+Shift+B` to run
-the default **WineOffice: fast MSXML compile** task. It incrementally builds
-the MSXML 3 DOM implementation and MSXML 6 DOM test object, plus their
-generated IDL headers. It skips unrelated Wine modules, the second
-architecture, tests at runtime, and all package creation.
+**WineOffice: publish/update release packages**. It requires a clean worktree
+whose current commit is pushed to its upstream branch. The task derives a
+tag from the Wine version and commit (`wineoffice-<version>-<commit>`), creates
+and publishes that release if needed, or rebuilds assets for that same tag.
+GitHub Actions builds and uploads the DEB, RPM, Arch `.pkg.tar.zst`, Snap,
+Flatpak, and AppImage packages. The task waits for the workflow and verifies
+all six assets. This publishes a public GitHub Release; run it only when the
+pushed commit is ready for release.
 
-For distribution builds, use **Tasks: Run Task** and select
-**WineOffice: incremental full build and packages**. This reuses configured
-build trees so Make recompiles changed files, then creates packages for
-available formats. To force a clean rebuild, select
-**WineOffice: clean full build and packages**; this sets
-`WINEOFFICE_CLEAN_BUILD=1`. The full-build tasks use `make -j"$(nproc)"` by
-default, configurable with `WINEOFFICE_JOBS`, create an install staging tree
-under `~/wineoffice-build/stage`, and write package outputs to
-`~/wineoffice-build/dist`. Stage/package output is only removed when marker
-files identify it as task-managed; unmarked paths are refused. Neither task
-installs to `/opt/wineoffice`.
+To compile locally without publishing, run **Tasks: Run Task** and select
+**WineOffice: fast MSXML compile**. For a local two-architecture build and
+package staging, select **WineOffice: incremental full build and packages**.
+To force a clean local rebuild, select **WineOffice: clean full build and
+packages**; this sets `WINEOFFICE_CLEAN_BUILD=1`. The local full-build tasks
+use `make -j"$(nproc)"` by default, configurable with `WINEOFFICE_JOBS`,
+stage under `~/wineoffice-build/stage`, and write packages to
+`~/wineoffice-build/dist`. They do not install to `/opt/wineoffice`.
 
-The full build creates tar.zst and tar.xz archives and attempts AppImage,
-Snap, Flatpak, RPM, DEB, and Arch packages. It prints a clear skip message
-when a packaging tool is missing; failures from installed tools stop the
-task.
+The local full build creates tar.zst and tar.xz archives and attempts
+AppImage, Snap, Flatpak, RPM, DEB, and Arch packages. It prints a clear skip
+message when a packaging tool is missing; failures from installed tools stop
+the task. The release task uses CI packaging environments and fails if any
+requested release format is missing.
 
 `.vscode/c_cpp_properties.json` uses the build64
 `compile_commands.json` database and MinGW's 16-bit `wchar_t` settings, so
@@ -124,15 +126,13 @@ generates the IDL headers that were missing in diagnostics (`wtypes.h`,
 showing stale include errors afterward, run **C/C++: Reset IntelliSense
 Database** from the Command Palette.
 
-The task reports the current branch, upstream tracking, remotes, and Git
-status. It does not stage, commit, tag, or push source changes. Run
+The release task does not stage, commit, or push source changes. Run
 **WineOffice: stage repository changes for review** explicitly to execute
 `git add -A` and inspect the staged diff; ignored build outputs, package
-archives, and prefix directories remain excluded by `.gitignore`. Review and
-commit changes manually. **WineOffice: inspect repository and release state**
-shows branch/remotes and recent tags. Tags and GitHub Releases are created
-manually; publishing a GitHub Release triggers the existing package workflow,
-while its manual dispatch builds without publishing.
+archives, and prefix directories remain excluded by `.gitignore`. Review,
+commit, and push source changes before publishing. **WineOffice: inspect
+repository and release state** shows branch/remotes and recent tags. Manual
+workflow dispatch builds without publishing unless release inputs are given.
 
 ### Isolated Office prefixes and diagnostics
 
