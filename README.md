@@ -99,12 +99,13 @@ whose current commit is pushed to its upstream branch. The task derives a
 tag from the Wine version and commit (`wineoffice-<version>-<commit>`), creates
 and publishes that release if needed, or rebuilds assets for that same tag.
 GitHub Actions builds and uploads the DEB, RPM, Arch `.pkg.tar.zst`, Snap,
-Flatpak, AppImage, and tarball packages. DEB and RPM packages are built in
-Ubuntu and Fedora containers, respectively; Arch uses an Arch container.
-Flatpak, AppImage, Snap, and tarballs are built natively on Ubuntu runners.
-The task waits for the workflow and verifies the requested assets. This
-publishes a public GitHub Release; run it only when the pushed commit is ready
-for release.
+Flatpak, AppImage, and a Linux x86_64 pre-compiled binary archive
+(`wineoffice-<version>-linux-x86_64-binaries.tar.zst`). DEB and RPM packages
+are built in Ubuntu and Fedora containers, respectively; Arch uses an Arch
+container. Flatpak, AppImage, Snap, and archives are built natively on Ubuntu
+runners. The task waits for the workflow and verifies the requested assets.
+This publishes a public GitHub Release; run it only when the pushed commit is
+ready for release.
 
 To compile locally without publishing, run **Tasks: Run Task** and select
 **WineOffice: fast MSXML compile**. For a local two-architecture build and
@@ -115,7 +116,7 @@ use `make -j"$(nproc)"` by default, configurable with `WINEOFFICE_JOBS`,
 stage under `~/wineoffice-build/stage`, and write packages to
 `~/wineoffice-build/dist`. They do not install to `/opt/wineoffice`.
 
-The local full build creates tar.zst and tar.xz archives and attempts
+The local full build creates pre-compiled tar.zst and tar.xz archives and attempts
 AppImage, Snap, Flatpak, RPM, DEB, and Arch packages. It prints a clear skip
 message when a packaging tool is missing; failures from installed tools stop
 the task. The release task uses CI packaging environments and fails if any
@@ -263,12 +264,13 @@ Actions.
 
 Install the corresponding packaging tools (`zstd`, `appimagetool`,
 `snapcraft`, `flatpak-builder`, `rpmbuild`, `dpkg-deb`, or Arch `makepkg`).
-The tarball contains `INSTALL.sh` and `UNINSTALL.sh`; its installer requires
-root to copy files under `/opt`. Extract it and run the installer with:
+The pre-compiled binary archive contains the built `/opt/wineoffice` tree,
+`INSTALL.sh`, `UNINSTALL.sh`, and this README; its installer requires root to
+copy files under `/opt`. Extract it and run the installer with:
 
 ```
 mkdir -p ~/wineoffice-package
-tar --zstd -xf wineoffice-*.tar.zst -C ~/wineoffice-package
+tar --zstd -xf wineoffice-*-linux-*-binaries.tar.zst -C ~/wineoffice-package
 cd ~/wineoffice-package
 sudo ./INSTALL.sh
 ```

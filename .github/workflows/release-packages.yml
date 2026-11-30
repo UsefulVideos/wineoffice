@@ -322,11 +322,11 @@ jobs:
           required = (".deb", ".rpm", ".pkg.tar.zst", ".snap", ".flatpak", ".AppImage")
           files = [path.name for path in Path("release-assets").iterdir() if path.is_file()]
           missing = [suffix for suffix in required if not any(name.endswith(suffix) for name in files)]
-          if not any(name.endswith(".tar.zst") and not name.endswith(".pkg.tar.zst") for name in files):
-              missing.append("WineOffice .tar.zst")
+          if not any(name.endswith("-binaries.tar.zst") for name in files):
+              missing.append("pre-compiled Linux binaries (.tar.zst)")
           if missing:
               raise SystemExit(f"Missing package formats: {', '.join(missing)}")
-          print("Verified package formats: " + ", ".join(required))
+          print("Verified release assets: " + ", ".join(required) + ", pre-compiled Linux binaries")
           PY
 
       - name: Upload packages to this repository's release

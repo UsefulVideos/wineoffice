@@ -69,7 +69,7 @@ case "$is_draft" in
         ;;
     false)
         printf 'Refreshing package assets for published release %s.\n' "$tag"
-        gh workflow run release-packages.yml --repo "$repo" --ref "$tag" \
+        gh workflow run release-packages.yml --repo "$repo" --ref "$branch" \
             --field "release_tag=$tag" --field publish_release=true
         ;;
     *) fail "unexpected release state for $tag" ;;
@@ -107,7 +107,9 @@ import sys
 names = [line.rstrip("\n") for line in sys.stdin if line.strip()]
 required = (".deb", ".rpm", ".pkg.tar.zst", ".snap", ".flatpak", ".AppImage")
 missing = [suffix for suffix in required if not any(name.endswith(suffix) for name in names)]
+if not any(name.endswith("-binaries.tar.zst") for name in names):
+    missing.append("pre-compiled Linux binaries (.tar.zst)")
 if missing:
     raise SystemExit("Release is missing package formats: " + ", ".join(missing))
-print("Verified release assets: " + ", ".join(required))
+print("Verified release assets: " + ", ".join(required) + ", pre-compiled Linux binaries")
 '

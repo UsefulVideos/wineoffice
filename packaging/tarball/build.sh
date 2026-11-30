@@ -37,17 +37,18 @@ mkdir -p "$output_dir"
 output_dir=$(CDPATH= cd -- "$output_dir" && pwd)
 version=$(sed -n 's/^Wine version //p' "$repo_root/VERSION" | head -n 1)
 [ -n "$version" ] || version=source
+archive="wineoffice-$version-linux-$(uname -m)-binaries"
 epoch=${SOURCE_DATE_EPOCH:-0}
 
 case "$format" in
     zst)
         command -v zstd >/dev/null 2>&1 || { printf 'zstd is required for .tar.zst output\n' >&2; exit 1; }
         tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
-            --zstd -cf "$output_dir/wineoffice-$version.tar.zst" -C "$payload" .
+            --zstd -cf "$output_dir/$archive.tar.zst" -C "$payload" .
         ;;
     xz)
         tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
-            -cJf "$output_dir/wineoffice-$version.tar.xz" -C "$payload" .
+            -cJf "$output_dir/$archive.tar.xz" -C "$payload" .
         ;;
     *) printf 'Unsupported archive format: %s (choose zst or xz)\n' "$format" >&2; exit 2 ;;
 esac
