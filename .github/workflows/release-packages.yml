@@ -25,18 +25,21 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    container:
-      image: registry.gitlab.winehq.org/wine/wine:debian-trixie
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Prepare the Wine build container
+      - name: Install Wine build dependencies
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y zstd xz-utils
+          sudo dpkg --add-architecture i386
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update
+          sudo apt-get build-dep -y wine
+          sudo apt-get install -y \
+            gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 \
+            g++-mingw-w64-i686 g++-mingw-w64-x86-64 \
+            gcc-multilib zstd xz-utils
 
       - name: Test Office profile and prefix helpers
         run: ./packaging/tests/test-office-profiles.sh
