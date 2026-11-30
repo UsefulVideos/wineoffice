@@ -28,6 +28,9 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y zstd xz-utils
 
+      - name: Test Office profile and prefix helpers
+        run: ./packaging/tests/test-office-profiles.sh
+
       - name: Build 32-bit and 64-bit WineOffice
         run: |
           set -euxo pipefail

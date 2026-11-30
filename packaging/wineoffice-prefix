@@ -7,7 +7,8 @@ base=${WINEOFFICE_PREFIX_ROOT:-"${HOME:?HOME must be set}/.wineoffice"}
 
 usage()
 {
-    printf 'Usage:\n  %s create NAME win32|win64\n  %s run NAME -- COMMAND [ARG...]\n  %s debug NAME -- COMMAND [ARG...]\n' "$0" "$0" "$0" >&2
+    printf 'Usage:\n  %s create NAME win32|win64\n  %s run NAME -- COMMAND [ARG...]\n  %s debug NAME [PROFILE] -- COMMAND [ARG...]\n' \
+        "$0" "$0" "$0" >&2
     exit 2
 }
 
@@ -35,6 +36,21 @@ case "$action" in
         name=$1
         shift
         case "$name" in ''|.|..|*/*) usage ;; esac
+        if [ "$action" = debug ]; then
+            profile=default
+            if [ "$1" != -- ]; then
+                profile=$1
+                shift
+            fi
+            case "$profile" in
+                default) debug_channels='+timestamp,+pid,+tid,+seh,+loaddll' ;;
+                installer) debug_channels='+timestamp,+pid,+tid,+seh,+msi,+setupapi,+loaddll' ;;
+                richtext) debug_channels='+timestamp,+pid,+tid,+seh,+richedit,+loaddll' ;;
+                interop) debug_channels='+timestamp,+pid,+tid,+seh,+ole,+rpc,+msxml,+loaddll' ;;
+                clicktorun) debug_channels='+timestamp,+pid,+tid,+seh,+winhttp,+wininet,+rpc,+ole,+msxml,+mscoree,+loaddll' ;;
+                *) usage ;;
+            esac
+        fi
         [ "$1" = -- ] || usage
         shift
         [ "$#" -gt 0 ] || usage
@@ -49,7 +65,7 @@ case "$action" in
             mkdir -p "$logdir"
             logfile=$logdir/${name}-$(date +%Y%m%d-%H%M%S)-$$.log
             WINEPREFIX=$prefix
-            WINEDEBUG=${WINEDEBUG:-+timestamp,+pid,+tid,+seh,+loaddll}
+            WINEDEBUG=${WINEDEBUG:-$debug_channels}
             export WINEPREFIX WINEDEBUG
             printf 'Writing Wine trace to %s\n' "$logfile" >&2
             "$bindir/wineoffice" "$@" >"$logfile" 2>&1

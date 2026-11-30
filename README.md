@@ -25,9 +25,11 @@ overrides automatically. Compatibility for legacy Office (including 1990s
 releases, 16-bit and MSI installers), Office 2021, Office 2026, and
 Click-to-Run releases must be
 tested for the exact build, architecture, installer, and host distribution.
-This repository does not currently publish a verified compatibility matrix;
-modern Click-to-Run setup and licensing may have requirements that Wine does
-not implement.
+No Office release is certified by WineOffice. The AppDB evidence summary and
+reproducible test targets in
+[docs/office-appdb-matrix.md](./docs/office-appdb-matrix.md) are not a
+WineOffice test certification. Modern Click-to-Run setup and licensing may
+have requirements that Wine does not implement.
 
 ### Build out of tree
 
@@ -77,6 +79,15 @@ To omit the optional `/usr/local/bin/wineoffice` symlink, skip the last
 command and call `/opt/wineoffice/bin/wineoffice` directly. The symlink helper
 refuses to replace an unrelated file. Remove its link with
 `sudo ~/wineoffice/packaging/install-local-launcher.sh remove`.
+The optional link exposes `wineoffice`; to use helper commands such as
+`wineoffice-prefix` and `wineoffice-office` by their short names, add the
+installation's `bin` directory to the current shell's path:
+
+```
+export PATH="/opt/wineoffice/bin:$PATH"
+```
+
+Alternatively, invoke each helper by its full `/opt/wineoffice/bin/...` path.
 Build files should stay in `~/wineoffice-build` (or `build/`), both ignored by
 Git.
 
@@ -105,28 +116,42 @@ Use the installer included with the Office media (for example, an MSI through
 When a specific application needs a native DLL, first install it from a
 legitimate source and test in a disposable prefix. DLL overrides are
 application/version-specific; do not copy random DLLs into Wine's install
-tree. For example, an override can be set for one prefix with:
+tree. AppDB-backed profiles and their evidence are documented in
+[docs/office-appdb-matrix.md](./docs/office-appdb-matrix.md). For example,
+an override can be set for one prefix with:
 
 ```
 WINEPREFIX="$HOME/.wineoffice/office-2010" \
     wineoffice reg add 'HKCU\Software\Wine\DllOverrides' \
-    /v riched20 /d native,builtin /f
+    /v riched20 /d native /f
 ```
 
 The same registry mechanism applies to components such as `msxml` or VC
 runtimes, but no override is recommended globally. Use `winetricks` only for
-components it can legally obtain and whose effect you understand. To capture a
-targeted trace:
+components it can legally obtain and whose effect you understand. The
+`wineoffice-office` helper applies only the Office 2007/2010 RichEdit presets
+reported by AppDB, per named prefix, and only after the matching DLL is
+present:
 
 ```
-WINEDEBUG=+msi,+loaddll \
-    wineoffice-prefix debug office-2010 -- msiexec /i /path/to/setup.msi
+wineoffice-office profiles
+wineoffice-office show office2007-32
+wineoffice-office apply office2007-32 office-2007
 ```
 
-The helper writes the output under `$HOME/.wineoffice/logs/`; set
-`WINEDEBUG` to narrower channels when possible. For an ordinary launch, a
-caller can also use standard Wine environment variables such as `WINEDEBUG`,
-`WINEPREFIX`, `WINEDLLPATH`, and `LD_LIBRARY_PATH`.
+`wineoffice-prefix debug` supports `installer`, `richtext`, `interop`, and
+`clicktorun` trace profiles. For example:
+
+```
+wineoffice-prefix debug office-2010 installer -- msiexec /i /path/to/setup.msi
+wineoffice-prefix debug office-2007 richtext -- winword.exe
+wineoffice-prefix debug office-365 clicktorun -- setup.exe /configure configuration.xml
+```
+
+The helper writes traces under `$HOME/.wineoffice/logs/`. A caller-provided
+`WINEDEBUG` takes precedence over a preset. For ordinary launches, standard
+Wine variables such as `WINEPREFIX`, `WINEDLLPATH`, and `LD_LIBRARY_PATH`
+remain available.
 
 ### Build packages
 

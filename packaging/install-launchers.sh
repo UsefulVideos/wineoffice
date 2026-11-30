@@ -22,3 +22,4 @@ for alias in wineoffice64 wineoffice-cfg wineoffice-boot wineoffice-server; do
     ln -sfn wineoffice "$bindir/$alias"
 done
 install -m 755 "$script_dir/wineoffice-prefix" "$bindir/wineoffice-prefix"
+install -m 755 "$script_dir/office/wineoffice-office" "$bindir/wineoffice-office"

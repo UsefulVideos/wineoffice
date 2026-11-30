@@ -1,0 +1,83 @@
+#!/bin/sh
+
+set -eu
+
+bindir=$(dirname -- "$(readlink -f -- "$0")")
+base=${WINEOFFICE_PREFIX_ROOT:-"${HOME:?HOME must be set}/.wineoffice"}
+
+usage()
+{
+    printf 'Usage:\n  %s profiles\n  %s show PROFILE\n  %s apply PROFILE PREFIX_NAME\n' \
+        "$0" "$0" "$0" >&2
+    exit 2
+}
+
+[ "$#" -ge 1 ] || usage
+action=$1
+shift
+
+case "$action" in
+    profiles)
+        [ "$#" -eq 0 ] || usage
+        printf '%s\n' \
+            'office2007-32  AppDB reports native riched20 and usp10 overrides' \
+            'office2010-32  AppDB notes native riched20 after installation' \
+            'office2016-32  Historical report only; no automatic overrides'
+        ;;
+    show)
+        [ "$#" -eq 1 ] || usage
+        case "$1" in
+            office2007-32)
+                printf '%s\n' \
+                    'Use a separate 32-bit prefix. AppDB notes Windows XP as the version tested.' \
+                    'After installing Office, its report recommends native riched20 and usp10.' \
+                    'This is a user-reported workaround, not a compatibility guarantee.'
+                ;;
+            office2010-32)
+                printf '%s\n' \
+                    'Use a separate 32-bit prefix. AppDB notes native riched20 after installation.' \
+                    'The suite installer has mixed 32-bit/64-bit results; Word results also vary.' \
+                    'This is a user-reported workaround, not a compatibility guarantee.'
+                ;;
+            office2016-32)
+                printf '%s\n' \
+                    'AppDB workaround reports are old and inconsistent. No overrides are applied.' \
+                    'Review the AppDB matrix and test a disposable prefix before changing DLLs.'
+                ;;
+            *) usage ;;
+        esac
+        ;;
+    apply)
+        [ "$#" -eq 2 ] || usage
+        profile=$1
+        name=$2
+        case "$name" in ''|.|..|*/*) usage ;; esac
+        prefix=$base/$name
+        if [ ! -f "$prefix/system.reg" ]; then
+            printf 'No initialized prefix at %s\n' "$prefix" >&2
+            exit 1
+        fi
+        case "$profile" in
+            office2007-32) dlls='riched20 usp10' ;;
+            office2010-32) dlls='riched20' ;;
+            office2016-32)
+                printf 'No automatic override preset for %s; the AppDB notes are historical.\n' \
+                    "$profile" >&2
+                exit 1
+                ;;
+            *) usage ;;
+        esac
+        for dll in $dlls; do
+            if ! find "$prefix/drive_c" -type f -iname "$dll.dll" -print -quit 2>/dev/null | grep -q .; then
+                printf 'No Office-provided %s.dll found under %s; install Office first.\n' \
+                    "$dll" "$prefix" >&2
+                exit 1
+            fi
+        done
+        for dll in $dlls; do
+            "$bindir/wineoffice-prefix" run "$name" -- reg add \
+                'HKCU\Software\Wine\DllOverrides' /v "$dll" /d native /f
+        done
+        ;;
+    *) usage ;;
+esac
