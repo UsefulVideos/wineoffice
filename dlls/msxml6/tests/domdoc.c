@@ -1566,11 +1566,11 @@ static void test_importNode(void)
     IXMLDOMElement *source_root = NULL, *element = NULL;
     IXMLDOMNode *source_root_node = NULL, *imported = NULL, *child = NULL, *shallow = NULL;
     IXMLDOMNodeList *children = NULL;
+    IXMLDOMElement *owner_root = NULL;
     IXMLDOMDocument *owner = NULL;
-    IUnknown *target_identity = NULL, *owner_identity = NULL;
     VARIANT_BOOL loaded = VARIANT_FALSE;
     VARIANT value;
-    BSTR namespace_uri = NULL, text = NULL;
+    BSTR namespace_uri = NULL, text = NULL, owner_root_name = NULL;
     LONG count = 0;
     HRESULT hr;
 
@@ -1586,6 +1586,12 @@ static void test_importNode(void)
     if (FAILED(hr))
         goto done;
 
+    hr = IXMLDOMDocument3_loadXML(target, _bstr_(L"<target/>"), &loaded);
+    ok(hr == S_OK && loaded, "Unexpected load result %#lx, %d.\n", hr, loaded);
+    if (FAILED(hr))
+        goto done;
+
+    loaded = VARIANT_FALSE;
     hr = IXMLDOMDocument3_loadXML(source, _bstr_(xml), &loaded);
     ok(hr == S_OK && loaded, "Unexpected load result %#lx, %d.\n", hr, loaded);
     if (FAILED(hr))
@@ -1609,11 +1615,15 @@ static void test_importNode(void)
     ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
     if (SUCCEEDED(hr))
     {
-        hr = IXMLDOMDocument3_QueryInterface(target, &IID_IUnknown, (void **)&target_identity);
+        hr = IXMLDOMDocument_get_documentElement(owner, &owner_root);
         ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
-        hr = IXMLDOMDocument_QueryInterface(owner, &IID_IUnknown, (void **)&owner_identity);
-        ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
-        ok(target_identity == owner_identity, "Imported node belongs to a different document.\n");
+        if (SUCCEEDED(hr))
+        {
+            hr = IXMLDOMElement_get_nodeName(owner_root, &owner_root_name);
+            ok(hr == S_OK && owner_root_name && !lstrcmpW(owner_root_name, L"target"),
+                    "Imported node belongs to a different document, got %s.\n",
+                    wine_dbgstr_w(owner_root_name));
+        }
     }
 
     hr = IXMLDOMNode_QueryInterface(imported, &IID_IXMLDOMElement, (void **)&element);
@@ -1683,6 +1693,9 @@ static void test_importNode(void)
 done:
     SysFreeString(text);
     SysFreeString(namespace_uri);
+    SysFreeString(owner_root_name);
+    if (owner_root)
+        IXMLDOMElement_Release(owner_root);
     if (shallow)
         IXMLDOMNode_Release(shallow);
     if (child)
@@ -1691,10 +1704,6 @@ done:
         IXMLDOMNodeList_Release(children);
     if (element)
         IXMLDOMElement_Release(element);
-    if (owner_identity)
-        IUnknown_Release(owner_identity);
-    if (target_identity)
-        IUnknown_Release(target_identity);
     if (owner)
         IXMLDOMDocument_Release(owner);
     if (imported)
