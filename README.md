@@ -99,9 +99,12 @@ whose current commit is pushed to its upstream branch. The task derives a
 tag from the Wine version and commit (`wineoffice-<version>-<commit>`), creates
 and publishes that release if needed, or rebuilds assets for that same tag.
 GitHub Actions builds and uploads the DEB, RPM, Arch `.pkg.tar.zst`, Snap,
-Flatpak, and AppImage packages. The task waits for the workflow and verifies
-all six assets. This publishes a public GitHub Release; run it only when the
-pushed commit is ready for release.
+Flatpak, AppImage, and tarball packages. DEB and RPM packages are built in
+Ubuntu and Fedora containers, respectively; Arch uses an Arch container.
+Flatpak, AppImage, Snap, and tarballs are built natively on Ubuntu runners.
+The task waits for the workflow and verifies the requested assets. This
+publishes a public GitHub Release; run it only when the pushed commit is ready
+for release.
 
 To compile locally without publishing, run **Tasks: Run Task** and select
 **WineOffice: fast MSXML compile**. For a local two-architecture build and
