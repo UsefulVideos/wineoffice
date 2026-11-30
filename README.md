@@ -40,8 +40,14 @@ libraries required by the chosen architecture:
 
 ```
 sudo apt build-dep wine
+sudo dpkg --add-architecture i386
+sudo apt update
 sudo apt install build-essential gcc-multilib g++-multilib flex bison \
-    pkg-config libx11-dev
+    pkg-config libx11-dev libx11-dev:i386 libxext-dev:i386 \
+    libxfixes-dev:i386 libxcursor-dev:i386 libxi-dev:i386 \
+    libxrandr-dev:i386 libxrender-dev:i386 libxinerama-dev:i386 \
+    libxcomposite-dev:i386 libxdamage-dev:i386 libxkbfile-dev:i386 \
+    libxres-dev:i386 libxxf86vm-dev:i386 libfreetype-dev:i386
 ```
 
 The exact package names and optional dependencies vary by distribution; see
