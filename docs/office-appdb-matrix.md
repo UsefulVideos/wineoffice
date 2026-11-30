@@ -54,6 +54,19 @@ installer-entry summaries, not evidence that Word, Excel, PowerPoint, updates,
 activation, or licensing services work. AppDB's Office suite entry currently
 has no dependable positive test basis for Office 2026.
 
+### Relationship to the MSXML change
+
+The cited AppDB reports do not identify MSXML or `IXMLDOMDocument3::importNode`
+as the cause of their Office failures. They are not evidence that implementing
+this method resolves an Office 2010 hang, a Microsoft 365 installation
+failure, or any other reported result. The separate code finding is that
+MSXML 6 exposed `importNode` as an explicit `E_NOTIMPL`; the shared
+[MSXML DOM implementation](../dlls/msxml3/domdoc.c) now handles element,
+attribute, text, CDATA, processing-instruction, comment, and document-fragment
+imports, including element attributes and deep/shallow copying. The regression
+test is in [the MSXML 6 DOM tests](../dlls/msxml6/tests/domdoc.c). This is
+conformance work, not an AppDB-derived workaround.
+
 ## Reproducible WineOffice test targets
 
 Run each case in a fresh prefix, record the WineOffice source commit/build

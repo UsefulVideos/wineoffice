@@ -1,0 +1,40 @@
+{
+  "configurations": [
+    {
+      "name": "WineOffice",
+      "compileCommands": [
+        "${env:HOME}/wineoffice-build/build64/compile_commands.json"
+      ],
+      "includePath": [
+        "${workspaceFolder}/include",
+        "${workspaceFolder}/include/msvcrt",
+        "${workspaceFolder}/dlls/msxml3",
+        "${workspaceFolder}/dlls/msxml3/tests",
+        "${workspaceFolder}/dlls/msxml6/tests",
+        "${env:HOME}/wineoffice-build/build64/include"
+      ],
+      "defines": [
+        "__MINGW32__",
+        "__WINESRC__",
+        "__WINE_PE_BUILD",
+        "_MSVCR_VER=0"
+      ],
+      "compilerPath": "/usr/bin/x86_64-w64-mingw32-gcc",
+      "compilerArgs": [
+        "-fshort-wchar"
+      ],
+      "cStandard": "c11",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "windows-gcc-x64",
+      "browse": {
+        "path": [
+          "${workspaceFolder}/include",
+          "${workspaceFolder}/dlls/msxml3",
+          "${workspaceFolder}/dlls/msxml6/tests",
+          "${env:HOME}/wineoffice-build/build64/include"
+        ]
+      }
+    }
+  ],
+  "version": 4
+}

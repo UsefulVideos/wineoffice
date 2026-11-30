@@ -1958,9 +1958,151 @@ static HRESULT WINAPI domdoc_validateNode(IXMLDOMDocument3 *iface, IXMLDOMNode *
 
 static HRESULT WINAPI domdoc_importNode(IXMLDOMDocument3 *iface, IXMLDOMNode *node, VARIANT_BOOL deep, IXMLDOMNode **clone)
 {
-    FIXME("%p, %p, %d, %p: stub\n", iface, node, deep, clone);
+    IXMLDOMNamedNodeMap *source_attributes = NULL, *target_attributes = NULL;
+    IXMLDOMNode *copy = NULL, *source_child = NULL, *imported_child = NULL, *old_node = NULL, *appended = NULL;
+    IXMLDOMNodeList *children = NULL;
+    VARIANT type, value;
+    DOMNodeType node_type;
+    BSTR name = NULL, namespace_uri = NULL;
+    LONG i, count;
+    HRESULT hr;
 
-    return E_NOTIMPL;
+    TRACE("%p, %p, %d, %p.\n", iface, node, deep, clone);
+
+    if (!clone)
+        return E_INVALIDARG;
+    *clone = NULL;
+    if (!node)
+        return E_INVALIDARG;
+
+    if (FAILED(hr = IXMLDOMNode_get_nodeType(node, &node_type)))
+        return hr;
+
+    switch (node_type)
+    {
+    case NODE_ELEMENT:
+    case NODE_ATTRIBUTE:
+    case NODE_TEXT:
+    case NODE_CDATA_SECTION:
+    case NODE_PROCESSING_INSTRUCTION:
+    case NODE_COMMENT:
+    case NODE_DOCUMENT_FRAGMENT:
+        break;
+    default:
+        return E_INVALIDARG;
+    }
+
+    if (node_type == NODE_ELEMENT || node_type == NODE_ATTRIBUTE || node_type == NODE_PROCESSING_INSTRUCTION)
+    {
+        if (FAILED(hr = IXMLDOMNode_get_nodeName(node, &name)))
+            goto done;
+        if ((node_type == NODE_ELEMENT || node_type == NODE_ATTRIBUTE) &&
+            FAILED(hr = IXMLDOMNode_get_namespaceURI(node, &namespace_uri)))
+            goto done;
+    }
+
+    V_VT(&type) = VT_I4;
+    V_I4(&type) = node_type;
+    if (FAILED(hr = IXMLDOMDocument3_createNode(iface, type, name, namespace_uri, &copy)))
+        goto done;
+
+    if (node_type != NODE_ELEMENT && node_type != NODE_DOCUMENT_FRAGMENT)
+    {
+        VariantInit(&value);
+        hr = IXMLDOMNode_get_nodeValue(node, &value);
+        if (SUCCEEDED(hr))
+            hr = IXMLDOMNode_put_nodeValue(copy, value);
+        VariantClear(&value);
+        if (FAILED(hr))
+            goto done;
+    }
+
+    if (node_type == NODE_ELEMENT)
+    {
+        if (FAILED(hr = IXMLDOMNode_get_attributes(node, &source_attributes)))
+            goto done;
+        if (source_attributes)
+        {
+            if (FAILED(hr = IXMLDOMNode_get_attributes(copy, &target_attributes)))
+                goto done;
+            if (FAILED(hr = IXMLDOMNamedNodeMap_get_length(source_attributes, &count)))
+                goto done;
+            for (i = 0; i < count; ++i)
+            {
+                if (FAILED(hr = IXMLDOMNamedNodeMap_get_item(source_attributes, i, &source_child)))
+                    goto done;
+                hr = IXMLDOMDocument3_importNode(iface, source_child, VARIANT_TRUE, &imported_child);
+                IXMLDOMNode_Release(source_child);
+                source_child = NULL;
+                if (FAILED(hr))
+                    goto done;
+                hr = IXMLDOMNamedNodeMap_setNamedItem(target_attributes, imported_child, &old_node);
+                IXMLDOMNode_Release(imported_child);
+                imported_child = NULL;
+                if (old_node)
+                {
+                    IXMLDOMNode_Release(old_node);
+                    old_node = NULL;
+                }
+                if (FAILED(hr))
+                    goto done;
+            }
+        }
+    }
+
+    if (deep && node_type != NODE_ATTRIBUTE)
+    {
+        if (FAILED(hr = IXMLDOMNode_get_childNodes(node, &children)))
+            goto done;
+        if (FAILED(hr = IXMLDOMNodeList_get_length(children, &count)))
+            goto done;
+        for (i = 0; i < count; ++i)
+        {
+            if (FAILED(hr = IXMLDOMNodeList_get_item(children, i, &source_child)))
+                goto done;
+            hr = IXMLDOMDocument3_importNode(iface, source_child, VARIANT_TRUE, &imported_child);
+            IXMLDOMNode_Release(source_child);
+            source_child = NULL;
+            if (FAILED(hr))
+                goto done;
+            hr = IXMLDOMNode_appendChild(copy, imported_child, &appended);
+            IXMLDOMNode_Release(imported_child);
+            imported_child = NULL;
+            if (appended)
+            {
+                IXMLDOMNode_Release(appended);
+                appended = NULL;
+            }
+            if (FAILED(hr))
+                goto done;
+        }
+    }
+
+    *clone = copy;
+    copy = NULL;
+    hr = S_OK;
+
+done:
+    if (appended)
+        IXMLDOMNode_Release(appended);
+    if (old_node)
+        IXMLDOMNode_Release(old_node);
+    if (imported_child)
+        IXMLDOMNode_Release(imported_child);
+    if (source_child)
+        IXMLDOMNode_Release(source_child);
+    if (children)
+        IXMLDOMNodeList_Release(children);
+    if (target_attributes)
+        IXMLDOMNamedNodeMap_Release(target_attributes);
+    if (source_attributes)
+        IXMLDOMNamedNodeMap_Release(source_attributes);
+    if (copy)
+        IXMLDOMNode_Release(copy);
+    SysFreeString(namespace_uri);
+    SysFreeString(name);
+
+    return hr;
 }
 
 static const struct IXMLDOMDocument3Vtbl XMLDOMDocument3Vtbl =

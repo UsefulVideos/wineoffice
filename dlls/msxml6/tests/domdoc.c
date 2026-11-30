@@ -1559,6 +1559,157 @@ static void test_encoding(void)
     free_bstrs();
 }
 
+static void test_importNode(void)
+{
+    static const WCHAR xml[] = L"<root id='source'><p:child xmlns:p='urn:office'>text</p:child></root>";
+    IXMLDOMDocument3 *source = NULL, *target = NULL;
+    IXMLDOMElement *source_root = NULL, *element = NULL;
+    IXMLDOMNode *source_root_node = NULL, *imported = NULL, *child = NULL, *shallow = NULL;
+    IXMLDOMNodeList *children = NULL;
+    IXMLDOMDocument *owner = NULL;
+    IUnknown *target_identity = NULL, *owner_identity = NULL;
+    VARIANT_BOOL loaded = VARIANT_FALSE;
+    VARIANT value;
+    BSTR namespace_uri = NULL, text = NULL;
+    LONG count = 0;
+    HRESULT hr;
+
+    hr = CoCreateInstance(&CLSID_DOMDocument60, NULL, CLSCTX_INPROC_SERVER,
+            &IID_IXMLDOMDocument3, (void **)&source);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (FAILED(hr))
+        goto done;
+
+    hr = CoCreateInstance(&CLSID_DOMDocument60, NULL, CLSCTX_INPROC_SERVER,
+            &IID_IXMLDOMDocument3, (void **)&target);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (FAILED(hr))
+        goto done;
+
+    hr = IXMLDOMDocument3_loadXML(source, _bstr_(xml), &loaded);
+    ok(hr == S_OK && loaded, "Unexpected load result %#lx, %d.\n", hr, loaded);
+    if (FAILED(hr))
+        goto done;
+
+    hr = IXMLDOMDocument3_get_documentElement(source, &source_root);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (FAILED(hr))
+        goto done;
+    hr = IXMLDOMElement_QueryInterface(source_root, &IID_IXMLDOMNode, (void **)&source_root_node);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (FAILED(hr))
+        goto done;
+
+    hr = IXMLDOMDocument3_importNode(target, source_root_node, VARIANT_TRUE, &imported);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (FAILED(hr))
+        goto done;
+
+    hr = IXMLDOMNode_get_ownerDocument(imported, &owner);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        hr = IXMLDOMDocument3_QueryInterface(target, &IID_IUnknown, (void **)&target_identity);
+        ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+        hr = IXMLDOMDocument_QueryInterface(owner, &IID_IUnknown, (void **)&owner_identity);
+        ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+        ok(target_identity == owner_identity, "Imported node belongs to a different document.\n");
+    }
+
+    hr = IXMLDOMNode_QueryInterface(imported, &IID_IXMLDOMElement, (void **)&element);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        VariantInit(&value);
+        hr = IXMLDOMElement_getAttribute(element, _bstr_(L"id"), &value);
+        ok(hr == S_OK && V_VT(&value) == VT_BSTR && !lstrcmpW(V_BSTR(&value), L"source"),
+                "Unexpected attribute value, hr %#lx.\n", hr);
+        VariantClear(&value);
+    }
+    if (element)
+    {
+        IXMLDOMElement_Release(element);
+        element = NULL;
+    }
+
+    hr = IXMLDOMNode_get_childNodes(imported, &children);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        hr = IXMLDOMNodeList_get_length(children, &count);
+        ok(hr == S_OK && count == 1, "Unexpected child count %ld, hr %#lx.\n", count, hr);
+        hr = IXMLDOMNodeList_get_item(children, 0, &child);
+        ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            hr = IXMLDOMNode_get_namespaceURI(child, &namespace_uri);
+            ok(hr == S_OK && namespace_uri && !lstrcmpW(namespace_uri, L"urn:office"),
+                    "Unexpected namespace %s, hr %#lx.\n", wine_dbgstr_w(namespace_uri), hr);
+            hr = IXMLDOMNode_get_text(child, &text);
+            ok(hr == S_OK && text && !lstrcmpW(text, L"text"),
+                    "Unexpected text %s, hr %#lx.\n", wine_dbgstr_w(text), hr);
+        }
+    }
+
+    hr = IXMLDOMDocument3_importNode(target, source_root_node, VARIANT_FALSE, &shallow);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        IXMLDOMNodeList *shallow_children = NULL;
+        IXMLDOMElement *shallow_element = NULL;
+
+        hr = IXMLDOMNode_get_childNodes(shallow, &shallow_children);
+        ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            hr = IXMLDOMNodeList_get_length(shallow_children, &count);
+            ok(hr == S_OK && count == 0, "Unexpected shallow child count %ld, hr %#lx.\n", count, hr);
+            IXMLDOMNodeList_Release(shallow_children);
+        }
+
+        hr = IXMLDOMNode_QueryInterface(shallow, &IID_IXMLDOMElement, (void **)&shallow_element);
+        ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            VariantInit(&value);
+            hr = IXMLDOMElement_getAttribute(shallow_element, _bstr_(L"id"), &value);
+            ok(hr == S_OK && V_VT(&value) == VT_BSTR && !lstrcmpW(V_BSTR(&value), L"source"),
+                    "Unexpected shallow attribute value, hr %#lx.\n", hr);
+            VariantClear(&value);
+            IXMLDOMElement_Release(shallow_element);
+        }
+    }
+
+done:
+    SysFreeString(text);
+    SysFreeString(namespace_uri);
+    if (shallow)
+        IXMLDOMNode_Release(shallow);
+    if (child)
+        IXMLDOMNode_Release(child);
+    if (children)
+        IXMLDOMNodeList_Release(children);
+    if (element)
+        IXMLDOMElement_Release(element);
+    if (owner_identity)
+        IUnknown_Release(owner_identity);
+    if (target_identity)
+        IUnknown_Release(target_identity);
+    if (owner)
+        IXMLDOMDocument_Release(owner);
+    if (imported)
+        IXMLDOMNode_Release(imported);
+    if (source_root_node)
+        IXMLDOMNode_Release(source_root_node);
+    if (source_root)
+        IXMLDOMElement_Release(source_root);
+    if (target)
+        IXMLDOMDocument3_Release(target);
+    if (source)
+        IXMLDOMDocument3_Release(source);
+    free_bstrs();
+}
+
 static void test_validateNode(void)
 {
     IXMLDOMDocumentFragment *frag;
@@ -1759,6 +1910,7 @@ START_TEST(domdoc)
     test_max_element_depth_values();
     test_selection_namespaces();
     test_encoding();
+    test_importNode();
     test_validateNode();
     test_parseerror();
 

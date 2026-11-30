@@ -1,0 +1,78 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "WineOffice: fast MSXML compile",
+      "type": "shell",
+      "command": "./packaging/fast-build.sh",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "WineOffice: incremental full build and packages",
+      "type": "shell",
+      "command": "./packaging/local-build.sh",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "WineOffice: clean full build and packages",
+      "type": "shell",
+      "command": "./packaging/local-build.sh",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "WINEOFFICE_CLEAN_BUILD": "1"
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "WineOffice: stage repository changes for review",
+      "type": "shell",
+      "command": "git add -A && git status --short --branch && git diff --cached --stat",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "WineOffice: inspect repository and release state",
+      "type": "shell",
+      "command": "git status --short --branch && git branch -vv && git remote -v && git tag --sort=-version:refname | head -n 10",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    }
+  ]
+}

@@ -91,6 +91,49 @@ Alternatively, invoke each helper by its full `/opt/wineoffice/bin/...` path.
 Build files should stay in `~/wineoffice-build` (or `build/`), both ignored by
 Git.
 
+### VS Code build task
+
+Open this checkout as the VS Code workspace and press `Ctrl+Shift+B` to run
+the default **WineOffice: fast MSXML compile** task. It incrementally builds
+the MSXML 3 DOM implementation and MSXML 6 DOM test object, plus their
+generated IDL headers. It skips unrelated Wine modules, the second
+architecture, tests at runtime, and all package creation.
+
+For distribution builds, use **Tasks: Run Task** and select
+**WineOffice: incremental full build and packages**. This reuses configured
+build trees so Make recompiles changed files, then creates packages for
+available formats. To force a clean rebuild, select
+**WineOffice: clean full build and packages**; this sets
+`WINEOFFICE_CLEAN_BUILD=1`. The full-build tasks use `make -j"$(nproc)"` by
+default, configurable with `WINEOFFICE_JOBS`, create an install staging tree
+under `~/wineoffice-build/stage`, and write package outputs to
+`~/wineoffice-build/dist`. Stage/package output is only removed when marker
+files identify it as task-managed; unmarked paths are refused. Neither task
+installs to `/opt/wineoffice`.
+
+The full build creates tar.zst and tar.xz archives and attempts AppImage,
+Snap, Flatpak, RPM, DEB, and Arch packages. It prints a clear skip message
+when a packaging tool is missing; failures from installed tools stop the
+task.
+
+`.vscode/c_cpp_properties.json` uses the build64
+`compile_commands.json` database and MinGW's 16-bit `wchar_t` settings, so
+IntelliSense receives target-correct types and compiler flags. The fast build
+generates the IDL headers that were missing in diagnostics (`wtypes.h`,
+`objsafe.h`, `docobj.h`, `dispex.h`, and `msxml6.h`). If VS Code continues
+showing stale include errors afterward, run **C/C++: Reset IntelliSense
+Database** from the Command Palette.
+
+The task reports the current branch, upstream tracking, remotes, and Git
+status. It does not stage, commit, tag, or push source changes. Run
+**WineOffice: stage repository changes for review** explicitly to execute
+`git add -A` and inspect the staged diff; ignored build outputs, package
+archives, and prefix directories remain excluded by `.gitignore`. Review and
+commit changes manually. **WineOffice: inspect repository and release state**
+shows branch/remotes and recent tags. Tags and GitHub Releases are created
+manually; publishing a GitHub Release triggers the existing package workflow,
+while its manual dispatch builds without publishing.
+
 ### Isolated Office prefixes and diagnostics
 
 Create one prefix per product/version. Use `win32` for a 32-bit Office build
@@ -152,6 +195,31 @@ The helper writes traces under `$HOME/.wineoffice/logs/`. A caller-provided
 `WINEDEBUG` takes precedence over a preset. For ordinary launches, standard
 Wine variables such as `WINEPREFIX`, `WINEDLLPATH`, and `LD_LIBRARY_PATH`
 remain available.
+
+### MSXML implementation and focused tests
+
+The `msxml4.dll` and `msxml6.dll` modules forward class creation to the shared
+`msxml3.dll` implementation, so common DOM fixes live in `dlls/msxml3/` and
+are exercised through version-specific tests. `IXMLDOMDocument3::importNode`
+was an explicit `E_NOTIMPL`; it now imports supported DOM nodes into the
+destination document, copies element attributes, and honors deep versus
+shallow child copying. Regression coverage is in
+`dlls/msxml6/tests/domdoc.c`.
+
+AppDB reports summarized in
+[docs/office-appdb-matrix.md](./docs/office-appdb-matrix.md) describe
+Office-version and component-specific behavior, but none identifies
+`importNode` as the root cause of those results. This implementation closes a
+real MSXML API gap; it is not evidence that it fixes a particular Office
+installer or makes Office 1990–2026 compatible.
+
+After configuring a local build, build and run the focused MSXML 6 DOM test
+from Wine's out-of-tree build directory:
+
+```
+make -C ~/wineoffice-build/build32 dlls/msxml6/tests/i386-windows/domdoc.ok
+make -C ~/wineoffice-build/build64 dlls/msxml6/tests/x86_64-windows/domdoc.ok
+```
 
 ### Build packages
 

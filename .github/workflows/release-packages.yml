@@ -47,6 +47,7 @@ jobs:
               --with-wine64=../build64 --with-mingw
           )
           make -C build32 -j"$(nproc)"
+          make -C build32 dlls/msxml6/tests/i386-windows/domdoc.ok
           ./packaging/build-stage.sh "$GITHUB_WORKSPACE/build32" "$GITHUB_WORKSPACE/stage"
           ./packaging/tarball/build.sh --stage-root "$GITHUB_WORKSPACE/stage" \
             "$GITHUB_WORKSPACE/dist" zst
