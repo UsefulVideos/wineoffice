@@ -97,6 +97,15 @@ Alternatively, invoke each helper by its full `/opt/wineoffice/bin/...` path.
 Build files should stay in `~/wineoffice-build` (or `build/`), both ignored by
 Git.
 
+`wineoffice-cfg` and `wineoffice-boot` are launcher aliases: they run
+`winecfg.exe` and `wineboot.exe` from the installed `lib/wine/*-windows`
+directory through Wine, rather than looking for native commands in `bin/`.
+They inherit an explicitly set `WINEPREFIX`, or default to `$HOME/.wineoffice`.
+`wineoffice-server` calls the native `wineserver` executable in `bin/`, and
+`wineoffice64` uses `bin/wine64` when present, otherwise `bin/wine`.
+`wineoffice-prefix` and `wineoffice-office` are installed helper scripts that
+use these launchers for prefix creation and Office operations.
+
 ### VS Code build task
 
 Open this checkout as the VS Code workspace and press `Ctrl+Shift+B` to run

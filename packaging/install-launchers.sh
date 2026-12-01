@@ -15,6 +15,27 @@ if [ ! -x "$bindir/wine" ]; then
     printf 'Wine executable not found in %s; install Wine into this prefix first.\n' "$bindir" >&2
     exit 1
 fi
+if [ ! -x "$bindir/wineserver" ]; then
+    printf 'Wine server executable not found in %s; install Wine into this prefix first.\n' "$bindir" >&2
+    exit 1
+fi
+
+for program in winecfg.exe wineboot.exe; do
+    found=
+    for candidate in \
+        "$prefix"/lib/wine/*-windows/"$program" \
+        "$prefix"/lib64/wine/*-windows/"$program"; do
+        if [ -f "$candidate" ]; then
+            found=$candidate
+            break
+        fi
+    done
+    if [ -z "$found" ]; then
+        printf 'Wine Windows executable not found under %s/lib/wine or %s/lib64/wine: %s\n' \
+            "$prefix" "$prefix" "$program" >&2
+        exit 1
+    fi
+done
 
 install -d "$bindir"
 install -m 755 "$script_dir/wineoffice-launcher.sh" "$bindir/wineoffice"

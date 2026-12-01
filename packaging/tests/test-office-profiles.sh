@@ -9,12 +9,24 @@ trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 bindir=$work/install/bin
 prefix=$work/prefixes/office2007
 mkdir -p "$bindir" "$prefix/drive_c/Program Files/Office" "$work/prefixes/office2010/drive_c/Office"
-mkdir -p "$work/staged/bin"
-touch "$work/staged/bin/wine"
-chmod 755 "$work/staged/bin/wine"
+mkdir -p "$work/incomplete/bin"
+touch "$work/incomplete/bin/wine" "$work/incomplete/bin/wineserver"
+chmod 755 "$work/incomplete/bin/wine" "$work/incomplete/bin/wineserver"
+if "$script_dir/install-launchers.sh" "$work/incomplete" 2>/dev/null; then
+    printf 'Expected launcher installation without Windows helper executables to fail.\n' >&2
+    exit 1
+fi
+mkdir -p "$work/staged/bin" "$work/staged/lib/wine/i386-windows"
+touch "$work/staged/bin/wine" "$work/staged/bin/wineserver" \
+    "$work/staged/lib/wine/i386-windows/winecfg.exe" \
+    "$work/staged/lib/wine/i386-windows/wineboot.exe"
+chmod 755 "$work/staged/bin/wine" "$work/staged/bin/wineserver"
 "$script_dir/install-launchers.sh" "$work/staged"
 [ -x "$work/staged/bin/wineoffice-office" ]
 cmp "$script_dir/office/wineoffice-office" "$work/staged/bin/wineoffice-office"
+for alias in wineoffice64 wineoffice-cfg wineoffice-boot wineoffice-server; do
+    [ -L "$work/staged/bin/$alias" ]
+done
 
 cp "$script_dir/wineoffice-prefix" "$bindir/wineoffice-prefix"
 cp "$script_dir/office/wineoffice-office" "$bindir/wineoffice-office"
@@ -35,6 +47,46 @@ export HOME=$work/home
 export WINEOFFICE_PREFIX_ROOT=$work/prefixes
 export WINEOFFICE_TEST_LOG=$work/registry-calls
 mkdir -p "$HOME"
+
+export WINEOFFICE_LAUNCH_LOG=$work/launcher-calls
+cat >"$work/staged/bin/wine" <<'EOF'
+#!/bin/sh
+printf 'wine|%s|%s|%s\n' "${WINEPREFIX:-}" "${1:-}" "${2:-}" >>"$WINEOFFICE_LAUNCH_LOG"
+EOF
+cat >"$work/staged/bin/wineserver" <<'EOF'
+#!/bin/sh
+printf 'server|%s|%s\n' "${WINEPREFIX:-}" "$*" >>"$WINEOFFICE_LAUNCH_LOG"
+EOF
+chmod 755 "$work/staged/bin/wine" "$work/staged/bin/wineserver"
+
+"$work/staged/bin/wineoffice-cfg" --default-prefix
+grep -Fq "wine|$HOME/.wineoffice|$work/staged/lib/wine/i386-windows/winecfg.exe|--default-prefix" \
+    "$WINEOFFICE_LAUNCH_LOG"
+WINEPREFIX=$work/custom-prefix PATH="$work/staged/bin:$PATH" wineoffice-cfg --override-prefix
+grep -Fq "wine|$work/custom-prefix|$work/staged/lib/wine/i386-windows/winecfg.exe|--override-prefix" \
+    "$WINEOFFICE_LAUNCH_LOG"
+
+mkdir -p "$work/staged/lib/wine/x86_64-windows"
+mv "$work/staged/lib/wine/i386-windows/winecfg.exe" "$work/winecfg-i386.exe"
+touch "$work/staged/lib/wine/x86_64-windows/winecfg.exe"
+"$work/staged/bin/wineoffice-cfg" --architecture-fallback
+grep -Fq "wine|$HOME/.wineoffice|$work/staged/lib/wine/x86_64-windows/winecfg.exe|--architecture-fallback" \
+    "$WINEOFFICE_LAUNCH_LOG"
+
+"$work/staged/bin/wineoffice-boot" --init
+grep -Fq "wine|$HOME/.wineoffice|$work/staged/lib/wine/i386-windows/wineboot.exe|--init" \
+    "$WINEOFFICE_LAUNCH_LOG"
+"$work/staged/bin/wineoffice-server" --wait
+grep -Fq "server|$HOME/.wineoffice|--wait" "$WINEOFFICE_LAUNCH_LOG"
+"$work/staged/bin/wineoffice64" --fallback
+grep -Fq "wine|$HOME/.wineoffice|--fallback|" "$WINEOFFICE_LAUNCH_LOG"
+cat >"$work/staged/bin/wine64" <<'EOF'
+#!/bin/sh
+printf 'wine64|%s|%s\n' "${WINEPREFIX:-}" "$*" >>"$WINEOFFICE_LAUNCH_LOG"
+EOF
+chmod 755 "$work/staged/bin/wine64"
+"$work/staged/bin/wineoffice64" --native-64
+grep -Fq "wine64|$HOME/.wineoffice|--native-64" "$WINEOFFICE_LAUNCH_LOG"
 
 "$bindir/wineoffice-office" apply office2007-32 office2007 >/dev/null
 [ "$(wc -l <"$WINEOFFICE_TEST_LOG")" -eq 2 ]
