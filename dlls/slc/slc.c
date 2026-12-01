@@ -30,11 +30,62 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(slc);
 
-HRESULT WINAPI SLGetWindowsInformation(LPCWSTR name, SLDATATYPE *type, UINT *val, LPBYTE *size)
+static HRESULT slc_query_status_to_hresult(NTSTATUS status)
 {
-    FIXME("(%s %p %p %p) stub\n", debugstr_w(name), type, val, size );
+    if (status == STATUS_OBJECT_NAME_NOT_FOUND)
+        return SL_E_VALUE_NOT_FOUND;
+    if (status == STATUS_ACCESS_DENIED)
+        return SL_E_RIGHT_NOT_GRANTED;
+    return E_FAIL;
+}
 
-    return SL_E_RIGHT_NOT_GRANTED;
+HRESULT WINAPI SLGetWindowsInformation(LPCWSTR name, SLDATATYPE *type, UINT *value_size, LPBYTE *value_data)
+{
+    UNICODE_STRING nameW;
+    LPBYTE data;
+    NTSTATUS status;
+    ULONG data_type, data_size;
+
+    TRACE("(%s %p %p %p)\n", debugstr_w(name), type, value_size, value_data);
+
+    if (!name || !value_size || !value_data)
+        return E_INVALIDARG;
+    if (!name[0])
+        return SL_E_RIGHT_NOT_GRANTED;
+
+    RtlInitUnicodeString(&nameW, name);
+    status = NtQueryLicenseValue(&nameW, &data_type, NULL, 0, &data_size);
+    if (status != STATUS_BUFFER_TOO_SMALL && status != STATUS_SUCCESS)
+        return slc_query_status_to_hresult(status);
+
+    switch (data_type)
+    {
+    case SL_DATA_NONE:
+    case SL_DATA_SZ:
+    case SL_DATA_DWORD:
+    case SL_DATA_BINARY:
+    case SL_DATA_MULTI_SZ:
+    case SL_DATA_SUM:
+        break;
+    default:
+        return SL_E_DATATYPE_MISMATCHED;
+    }
+
+    if (!(data = LocalAlloc(LMEM_FIXED, data_size ? data_size : 1)))
+        return E_OUTOFMEMORY;
+
+    status = NtQueryLicenseValue(&nameW, &data_type, data, data_size, &data_size);
+    if (status)
+    {
+        LocalFree(data);
+        return slc_query_status_to_hresult(status);
+    }
+
+    if (type)
+        *type = data_type;
+    *value_size = data_size;
+    *value_data = data;
+    return S_OK;
 }
 
 HRESULT WINAPI SLGetWindowsInformationDWORD(LPCWSTR lpszValueName, LPDWORD pdwValue)
@@ -42,6 +93,7 @@ HRESULT WINAPI SLGetWindowsInformationDWORD(LPCWSTR lpszValueName, LPDWORD pdwVa
     UNICODE_STRING nameW;
     NTSTATUS status;
     ULONG type, len;
+    DWORD value;
 
     TRACE("(%s)\n", debugstr_w(lpszValueName) );
 
@@ -51,12 +103,17 @@ HRESULT WINAPI SLGetWindowsInformationDWORD(LPCWSTR lpszValueName, LPDWORD pdwVa
         return SL_E_RIGHT_NOT_GRANTED;
 
     RtlInitUnicodeString( &nameW, lpszValueName );
-    status = NtQueryLicenseValue( &nameW, &type, pdwValue, sizeof(DWORD), &len );
+    status = NtQueryLicenseValue( &nameW, &type, &value, sizeof(value), &len );
 
     if (status == STATUS_OBJECT_NAME_NOT_FOUND)
         return SL_E_VALUE_NOT_FOUND;
-    if ((!status || status == STATUS_BUFFER_TOO_SMALL) && (type != REG_DWORD))
+    if (status != STATUS_SUCCESS && status != STATUS_BUFFER_TOO_SMALL)
+        return slc_query_status_to_hresult(status);
+    if (type != REG_DWORD || len != sizeof(value))
         return SL_E_DATATYPE_MISMATCHED;
+    if (status)
+        return E_FAIL;
 
-    return status ? E_FAIL : S_OK;
+    *pdwValue = value;
+    return S_OK;
 }

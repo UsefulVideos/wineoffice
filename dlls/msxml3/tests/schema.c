@@ -85,12 +85,16 @@ L"<?xml version='1.0'?>"
 "</Schema>";
 
 static const WCHAR xsd_schema1_uri[] = L"x-schema:test1.xsd";
-static const WCHAR utf16_xsd_schema[] =
+static const WCHAR utf8_schema_with_utf16_declaration[] =
 L"<?xml version='1.0' encoding='utf-16'?>"
 "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' targetNamespace='urn:test:utf16'>"
-"<xs:annotation><xs:documentation>Office caf\u00e9</xs:documentation></xs:annotation>"
-"<xs:element name='root' type='xs:string'/>"
+"<xs:element name='root'><xs:simpleType><xs:restriction base='xs:string'>"
+"<xs:enumeration value='caf\u00e9'/>"
+"</xs:restriction></xs:simpleType></xs:element>"
 "</xs:schema>";
+
+static const WCHAR utf8_schema_document[] =
+L"<root xmlns='urn:test:utf16'>caf\u00e9</root>";
 
 struct test_schema_node
 {
@@ -133,7 +137,7 @@ static HRESULT WINAPI test_schema_node_get_nodeType(IXMLDOMNode *iface, DOMNodeT
 static HRESULT WINAPI test_schema_node_get_xml(IXMLDOMNode *iface, BSTR *xml)
 {
     UNREFERENCED_PARAMETER(iface);
-    *xml = SysAllocString(utf16_xsd_schema);
+    *xml = SysAllocString(utf8_schema_with_utf16_declaration);
     return *xml ? S_OK : E_OUTOFMEMORY;
 }
 
@@ -1292,23 +1296,60 @@ static const xdr_datatypes xdr_datatypes_data[] = {
     { NULL }
 };
 
-static void test_utf16_xsd_schema(void)
+static void test_schema_encoding_override(void)
 {
     IXMLDOMSchemaCollection *cache;
+    IXMLDOMDocument2 *doc;
+    IXMLDOMParseError *err;
     struct test_schema_node node = {{&test_schema_node_vtbl}, 1};
     VARIANT schema;
+    VARIANT_BOOL loaded;
+    LONG error_code;
     HRESULT hr;
 
     cache = create_cache(&IID_IXMLDOMSchemaCollection);
     if (!cache) return;
+
+    doc = create_document(&IID_IXMLDOMDocument2);
+    if (!doc)
+    {
+        IXMLDOMSchemaCollection_Release(cache);
+        return;
+    }
+
+    hr = IXMLDOMDocument2_loadXML(doc, _bstr_(utf8_schema_document), &loaded);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    ok(loaded == VARIANT_TRUE, "failed to load XML document\n");
 
     VariantInit(&schema);
     V_VT(&schema) = VT_UNKNOWN;
     V_UNKNOWN(&schema) = (IUnknown *)&node.IXMLDOMNode_iface;
     hr = IXMLDOMSchemaCollection_add(cache, _bstr_(L"urn:test:utf16"), schema);
     ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
-
     VariantClear(&schema);
+
+    V_VT(&schema) = VT_DISPATCH;
+    V_DISPATCH(&schema) = NULL;
+    hr = IXMLDOMSchemaCollection_QueryInterface(cache, &IID_IDispatch, (void **)&V_DISPATCH(&schema));
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    hr = IXMLDOMDocument2_putref_schemas(doc, schema);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    VariantClear(&schema);
+
+    err = NULL;
+    hr = IXMLDOMDocument2_validate(doc, &err);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    ok(err != NULL, "domdoc_validate() should always set err\n");
+    if (err)
+    {
+        error_code = 0;
+        hr = IXMLDOMParseError_get_errorCode(err, &error_code);
+        ok(hr == S_FALSE, "Unexpected hr %#lx.\n", hr);
+        ok(error_code == 0, "Unexpected error code %#lx.\n", error_code);
+        IXMLDOMParseError_Release(err);
+    }
+
+    IXMLDOMDocument2_Release(doc);
     IXMLDOMSchemaCollection_Release(cache);
     free_bstrs();
 }
@@ -1626,7 +1667,7 @@ START_TEST(schema)
     test_length();
     test_collection_content();
     test_XDR_schemas();
-    test_utf16_xsd_schema();
+    test_schema_encoding_override();
     test_XDR_datatypes();
     test_dispex();
 

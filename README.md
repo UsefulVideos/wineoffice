@@ -293,6 +293,13 @@ Office-version and component-specific behavior, but none identifies
 real MSXML API gap; it is not evidence that it fixes a particular Office
 installer or makes Office 1990–2026 compatible.
 
+Schema-cache XML is returned as a Unicode BSTR and converted to UTF-8 before
+being parsed. `create_xmldoc_for_text()` now tells libxml the actual byte
+encoding, rather than allowing a stale XML declaration to reinterpret it. The
+schema regression test checks a non-ASCII enumeration value through validation.
+This fixes a specific parser ambiguity; it does not establish that it resolves
+the Office Click-to-Run failure.
+
 After configuring a local build, build and run the focused MSXML 6 DOM test
 from Wine's out-of-tree build directory:
 
