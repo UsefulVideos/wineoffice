@@ -25,5 +25,8 @@ version=$(sed -n 's/^Wine version //p' "$script_dir/../../VERSION" | head -n 1)
 sed -i "s/^version: '1.0'$/version: '$version'/" "$work/snapcraft.yaml"
 (
     cd "$work"
-    snapcraft pack --destructive-mode --output "$output_dir"
+    snapcraft pack --destructive-mode --output "$work"
 )
+snap_package=$(find "$work" -maxdepth 1 -type f -name '*.snap' -print -quit)
+[ -n "$snap_package" ] || { printf 'Snapcraft did not create a snap package\n' >&2; exit 1; }
+cp "$snap_package" "$output_dir/"
