@@ -87,6 +87,62 @@ EOF
 chmod 755 "$work/staged/bin/wine64"
 "$work/staged/bin/wineoffice64" --native-64
 grep -Fq "wine64|$HOME/.wineoffice|--native-64" "$WINEOFFICE_LAUNCH_LOG"
+mkdir -p "$work/prefixes/office64"
+printf '#arch=win64\n' >"$work/prefixes/office64/system.reg"
+WINEPREFIX=$work/prefixes/office64 "$work/staged/bin/wineoffice" --win64-prefix
+grep -Fq "wine64|$work/prefixes/office64|--win64-prefix" "$WINEOFFICE_LAUNCH_LOG"
+WINEPREFIX=$work/prefixes/office64 "$work/staged/bin/wineoffice-cfg" --win64-config
+grep -Fq "wine64|$work/prefixes/office64|$work/staged/lib/wine/x86_64-windows/winecfg.exe --win64-config" \
+    "$WINEOFFICE_LAUNCH_LOG"
+touch "$work/staged/lib/wine/x86_64-windows/wineboot.exe"
+WINEARCH=win64 WINEPREFIX=$work/prefixes/new64 "$work/staged/bin/wineoffice-boot" --init
+grep -Fq "wine64|$work/prefixes/new64|$work/staged/lib/wine/x86_64-windows/wineboot.exe --init" \
+    "$WINEOFFICE_LAUNCH_LOG"
+
+mkdir -p "$work/fake-bin" "$work/builds/build32" "$work/builds/build64"
+cat >"$work/builds/build32/Makefile" <<'EOF'
+prefix = /opt/wineoffice
+wine64dir = ../build64
+EOF
+cat >"$work/builds/build64/Makefile" <<'EOF'
+prefix = /opt/wineoffice
+EOF
+cat >"$work/fake-bin/make" <<'EOF'
+#!/bin/sh
+set -eu
+build_dir=$2
+for argument in "$@"; do
+    case "$argument" in
+        DESTDIR=*) destdir=${argument#DESTDIR=} ;;
+    esac
+done
+prefix=$destdir/opt/wineoffice
+mkdir -p "$prefix/bin"
+case "$build_dir" in
+    */build64)
+        printf 'wine64-loader\n' >"$prefix/bin/wine"
+        printf 'wineserver\n' >"$prefix/bin/wineserver"
+        chmod 755 "$prefix/bin/wine" "$prefix/bin/wineserver"
+        mkdir -p "$prefix/lib/wine/x86_64-windows"
+        touch "$prefix/lib/wine/x86_64-windows/winecfg.exe" \
+            "$prefix/lib/wine/x86_64-windows/wineboot.exe"
+        ;;
+    */build32)
+        printf 'wine32-loader\n' >"$prefix/bin/wine"
+        chmod 755 "$prefix/bin/wine"
+        mkdir -p "$prefix/lib/wine/i386-windows"
+        touch "$prefix/lib/wine/i386-windows/winecfg.exe" \
+            "$prefix/lib/wine/i386-windows/wineboot.exe"
+        ;;
+    *) exit 1 ;;
+esac
+EOF
+chmod 755 "$work/fake-bin/make"
+PATH="$work/fake-bin:$PATH" "$script_dir/build-stage.sh" \
+    "$work/builds/build32" "$work/build-stage"
+[ "$(cat "$work/build-stage/opt/wineoffice/bin/wine")" = wine32-loader ]
+[ "$(cat "$work/build-stage/opt/wineoffice/bin/wine64")" = wine64-loader ]
+[ -x "$work/build-stage/opt/wineoffice/bin/wineserver" ]
 
 "$bindir/wineoffice-office" apply office2007-32 office2007 >/dev/null
 [ "$(wc -l <"$WINEOFFICE_TEST_LOG")" -eq 2 ]

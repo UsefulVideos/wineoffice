@@ -102,7 +102,11 @@ Git.
 directory through Wine, rather than looking for native commands in `bin/`.
 They inherit an explicitly set `WINEPREFIX`, or default to `$HOME/.wineoffice`.
 `wineoffice-server` calls the native `wineserver` executable in `bin/`, and
-`wineoffice64` uses `bin/wine64` when present, otherwise `bin/wine`.
+`wineoffice64` uses `bin/wine64` when present, otherwise `bin/wine`. The main
+`wineoffice` wrapper selects `wine64` for an initialized 64-bit prefix, and
+honors `WINEARCH=win64` while initializing a new one. In a split 32/64-bit
+build, staging installs the 64-bit tree first, retains its loader as
+`bin/wine64`, then adds the 32-bit files.
 `wineoffice-prefix` and `wineoffice-office` are installed helper scripts that
 use these launchers for prefix creation and Office operations.
 

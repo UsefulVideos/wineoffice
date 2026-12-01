@@ -27,32 +27,6 @@ case "$invoked_as" in
     *) ;;
 esac
 
-if [ ! -x "$bindir/$command" ]; then
-    printf 'wineoffice: required executable not found: %s\n' "$bindir/$command" >&2
-    exit 127
-fi
-
-windows_executable=
-if [ -n "$windows_program" ]; then
-    for candidate in \
-        "$root"/lib/wine/i386-windows/"$windows_program" \
-        "$root"/lib/wine/x86_64-windows/"$windows_program" \
-        "$root"/lib64/wine/i386-windows/"$windows_program" \
-        "$root"/lib64/wine/x86_64-windows/"$windows_program" \
-        "$root"/lib/wine/*-windows/"$windows_program" \
-        "$root"/lib64/wine/*-windows/"$windows_program"; do
-        if [ -f "$candidate" ]; then
-            windows_executable=$candidate
-            break
-        fi
-    done
-    if [ -z "$windows_executable" ]; then
-        printf 'wineoffice: required Windows executable not found under %s/lib/wine or %s/lib64/wine: %s\n' \
-            "$root" "$root" "$windows_program" >&2
-        exit 127
-    fi
-fi
-
 PATH="$bindir${PATH:+:$PATH}"
 export PATH
 
@@ -86,6 +60,54 @@ fi
 
 WINEPREFIX=${WINEPREFIX:-"${HOME:?HOME must be set}/.wineoffice"}
 export WINEPREFIX
+
+if [ "$command" = wine ] && [ -x "$bindir/wine64" ]; then
+    if [ -f "$WINEPREFIX/system.reg" ]; then
+        if grep -q '^#arch=win64$' "$WINEPREFIX/system.reg"; then
+            command=wine64
+        fi
+    elif [ "${WINEARCH:-}" = win64 ]; then
+        command=wine64
+    fi
+fi
+
+if [ ! -x "$bindir/$command" ]; then
+    printf 'wineoffice: required executable not found: %s\n' "$bindir/$command" >&2
+    exit 127
+fi
+
+windows_executable=
+if [ -n "$windows_program" ]; then
+    architectures='i386 x86_64'
+    if [ "$command" = wine64 ]; then
+        architectures='x86_64 i386'
+    fi
+    for architecture in $architectures; do
+        for library in lib lib64; do
+            candidate=$root/$library/wine/$architecture-windows/$windows_program
+            if [ -f "$candidate" ]; then
+                windows_executable=$candidate
+                break
+            fi
+        done
+        [ -z "$windows_executable" ] || break
+    done
+    if [ -z "$windows_executable" ]; then
+        for candidate in \
+            "$root"/lib/wine/*-windows/"$windows_program" \
+            "$root"/lib64/wine/*-windows/"$windows_program"; do
+            if [ -f "$candidate" ]; then
+                windows_executable=$candidate
+                break
+            fi
+        done
+    fi
+    if [ -z "$windows_executable" ]; then
+        printf 'wineoffice: required Windows executable not found under %s/lib/wine or %s/lib64/wine: %s\n' \
+            "$root" "$root" "$windows_program" >&2
+        exit 127
+    fi
+fi
 
 if [ -n "$windows_executable" ]; then
     exec "$bindir/$command" "$windows_executable" "$@"

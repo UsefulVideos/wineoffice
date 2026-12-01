@@ -25,5 +25,26 @@ if [ -n "$(find "$stage" -mindepth 1 -print -quit)" ]; then
     exit 1
 fi
 
+wine64_dir=$(sed -n 's/^wine64dir = //p' "$build_dir/Makefile")
+if [ -n "$wine64_dir" ]; then
+    wine64_build_dir=$build_dir/$wine64_dir
+    if [ ! -f "$wine64_build_dir/Makefile" ]; then
+        printf 'Configured 64-bit build directory not found: %s\n' "$wine64_build_dir" >&2
+        exit 1
+    fi
+    wine64_build_dir=$(CDPATH= cd -- "$wine64_build_dir" && pwd)
+    if ! grep -Eq '^prefix[[:space:]]*=[[:space:]]*/opt/wineoffice[[:space:]]*$' \
+        "$wine64_build_dir/Makefile"; then
+        printf '64-bit build must be configured with --prefix=/opt/wineoffice\n' >&2
+        exit 1
+    fi
+    make -C "$wine64_build_dir" install DESTDIR="$stage"
+    if [ ! -x "$stage/opt/wineoffice/bin/wine" ]; then
+        printf '64-bit Wine executable was not installed into %s\n' "$stage/opt/wineoffice/bin" >&2
+        exit 1
+    fi
+    install -m 755 "$stage/opt/wineoffice/bin/wine" "$stage/opt/wineoffice/bin/wine64"
+fi
+
 make -C "$build_dir" install DESTDIR="$stage"
 "$script_dir/install-launchers.sh" "$stage/opt/wineoffice"
