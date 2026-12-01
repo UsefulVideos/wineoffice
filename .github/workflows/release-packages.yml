@@ -236,6 +236,10 @@ jobs:
     steps:
       - name: Prepare Debian package container
         run: |
+          find /etc/apt -type f \( -name sources.list -o -name '*.sources' -o -name '*.list' \) \
+            -exec sed -i \
+              's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
+              {} +
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates git zstd dpkg-dev
 
