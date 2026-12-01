@@ -113,9 +113,11 @@ touch "$work/builds/build32/dlls/winewayland.drv/Makefile" \
 cat >"$work/builds/build32/Makefile" <<'EOF'
 prefix = /opt/wineoffice
 wine64dir = ../build64
+DISABLED_SUBDIRS =
 EOF
 cat >"$work/builds/build64/Makefile" <<'EOF'
 prefix = /opt/wineoffice
+DISABLED_SUBDIRS =
 EOF
 cat >"$work/fake-bin/make" <<'EOF'
 #!/bin/sh
@@ -204,7 +206,15 @@ if WINEOFFICE_TEST_MISSING_WAYLAND=i386 PATH="$work/fake-bin:$PATH" \
     printf 'Expected a configured but missing i386 Wayland driver to fail staging.\n' >&2
     exit 1
 fi
-grep -Fq 'i386 Wayland driver was configured but not installed' "$work/build-stage-wayland-error"
+grep -Fq 'i386 Wayland driver is enabled but not installed' "$work/build-stage-wayland-error"
+
+cat >"$work/builds/build32/Makefile" <<'EOF'
+prefix = /opt/wineoffice
+wine64dir = ../build64
+DISABLED_SUBDIRS = dlls/winewayland.drv
+EOF
+WINEOFFICE_TEST_MISSING_WAYLAND=i386 PATH="$work/fake-bin:$PATH" \
+    "$script_dir/build-stage.sh" "$work/builds/build32" "$work/build-stage-wayland-disabled"
 
 "$bindir/wineoffice-office" apply office2007-32 office2007 >/dev/null
 [ "$(wc -l <"$WINEOFFICE_TEST_LOG")" -eq 2 ]

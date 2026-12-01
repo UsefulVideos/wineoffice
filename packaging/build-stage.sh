@@ -71,15 +71,27 @@ validate_wayland_driver()
 {
     arch=$1
     build_tree=$2
+
+    if ! grep -q '^DISABLED_SUBDIRS[[:space:]]*=' "$build_tree/Makefile"; then
+        printf 'Cannot determine whether the %s Wayland driver is enabled from %s\n' \
+            "$arch" "$build_tree/Makefile" >&2
+        exit 1
+    fi
+    disabled_subdirs=$(sed -n 's/^DISABLED_SUBDIRS[[:space:]]*=[[:space:]]*//p' "$build_tree/Makefile")
+    case " $disabled_subdirs " in
+        *" dlls/winewayland.drv "*) return ;;
+    esac
+
     if [ ! -f "$build_tree/dlls/winewayland.drv/Makefile" ]; then
-        return
+        printf '%s Wayland driver is enabled but its build Makefile is missing.\n' "$arch" >&2
+        exit 1
     fi
 
     for module in \
         "$stage/opt/wineoffice/lib/wine/$arch-windows/winewayland.drv" \
         "$stage/opt/wineoffice/lib/wine/$arch-unix/winewayland.so"; do
         if [ ! -f "$module" ]; then
-            printf '%s Wayland driver was configured but not installed: %s\n' "$arch" "$module" >&2
+            printf '%s Wayland driver is enabled but not installed: %s\n' "$arch" "$module" >&2
             exit 1
         fi
     done
