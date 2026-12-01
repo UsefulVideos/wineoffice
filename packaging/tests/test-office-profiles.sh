@@ -123,26 +123,58 @@ case "$build_dir" in
         printf 'wine64-loader\n' >"$prefix/bin/wine"
         printf 'wineserver\n' >"$prefix/bin/wineserver"
         chmod 755 "$prefix/bin/wine" "$prefix/bin/wineserver"
-        mkdir -p "$prefix/lib/wine/x86_64-windows"
+        mkdir -p "$prefix/lib/wine/x86_64-windows" "$prefix/lib/wine/x86_64-unix"
         touch "$prefix/lib/wine/x86_64-windows/winecfg.exe" \
-            "$prefix/lib/wine/x86_64-windows/wineboot.exe"
+            "$prefix/lib/wine/x86_64-windows/wineboot.exe" \
+            "$prefix/lib/wine/x86_64-unix/secur32.so"
         ;;
     */build32)
         printf 'wine32-loader\n' >"$prefix/bin/wine"
         chmod 755 "$prefix/bin/wine"
-        mkdir -p "$prefix/lib/wine/i386-windows"
+        mkdir -p "$prefix/lib/wine/i386-windows" "$prefix/lib/wine/i386-unix"
         touch "$prefix/lib/wine/i386-windows/winecfg.exe" \
-            "$prefix/lib/wine/i386-windows/wineboot.exe"
+            "$prefix/lib/wine/i386-windows/wineboot.exe" \
+            "$prefix/lib/wine/i386-unix/secur32.so"
         ;;
     *) exit 1 ;;
 esac
 EOF
 chmod 755 "$work/fake-bin/make"
+cat >"$work/fake-bin/nm" <<'EOF'
+#!/bin/sh
+case "$*" in
+    *"/i386-unix/secur32.so"*|*"/x86_64-unix/secur32.so"*)
+        printf '00000000 D __wine_unix_call_funcs\n'
+        ;;
+    *) exit 1 ;;
+esac
+EOF
+cat >"$work/fake-bin/strings" <<'EOF'
+#!/bin/sh
+case "$*" in
+    *"/i386-unix/secur32.so"*)
+        [ "${WINEOFFICE_TEST_MISSING_GNUTLS:-}" = i386 ] || printf 'libgnutls.so.30\n'
+        ;;
+    *"/x86_64-unix/secur32.so"*)
+        [ "${WINEOFFICE_TEST_MISSING_GNUTLS:-}" = x86_64 ] || printf 'libgnutls.so.30\n'
+        ;;
+    *) exit 1 ;;
+esac
+EOF
+chmod 755 "$work/fake-bin/nm" "$work/fake-bin/strings"
 PATH="$work/fake-bin:$PATH" "$script_dir/build-stage.sh" \
     "$work/builds/build32" "$work/build-stage"
 [ "$(cat "$work/build-stage/opt/wineoffice/bin/wine")" = wine32-loader ]
 [ "$(cat "$work/build-stage/opt/wineoffice/bin/wine64")" = wine64-loader ]
 [ -x "$work/build-stage/opt/wineoffice/bin/wineserver" ]
+
+if WINEOFFICE_TEST_MISSING_GNUTLS=i386 PATH="$work/fake-bin:$PATH" \
+    "$script_dir/build-stage.sh" "$work/builds/build32" "$work/build-stage-broken" \
+    2>"$work/build-stage-error"; then
+    printf 'Expected staged i386 Schannel without GnuTLS support to fail.\n' >&2
+    exit 1
+fi
+grep -Fq 'i386 Schannel Unix module lacks GnuTLS support' "$work/build-stage-error"
 
 "$bindir/wineoffice-office" apply office2007-32 office2007 >/dev/null
 [ "$(wc -l <"$WINEOFFICE_TEST_LOG")" -eq 2 ]
