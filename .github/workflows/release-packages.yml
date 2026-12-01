@@ -240,8 +240,12 @@ jobs:
             -exec sed -i \
               's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
               {} +
+          # Bootstrap CA roots; apt still validates the repository's signed metadata.
+          apt-get -o Acquire::https::Verify-Peer=false update
+          DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::https::Verify-Peer=false \
+            install -y ca-certificates
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates git zstd dpkg-dev
+          DEBIAN_FRONTEND=noninteractive apt-get install -y git zstd dpkg-dev
 
       - uses: actions/checkout@v4
 
