@@ -45,7 +45,7 @@ jobs:
           sudo apt-get install -y \
             gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 \
             g++-mingw-w64-i686 g++-mingw-w64-x86-64 \
-            gcc-multilib zstd xz-utils \
+            gcc-multilib libgnutls28-dev:i386 zstd xz-utils \
             libx11-dev:i386 libxext-dev:i386 libxfixes-dev:i386 \
             libxcursor-dev:i386 libxi-dev:i386 libxrandr-dev:i386 \
             libxrender-dev:i386 libxinerama-dev:i386 libxcomposite-dev:i386 \

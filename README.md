@@ -31,6 +31,14 @@ reproducible test targets in
 WineOffice test certification. Modern Click-to-Run setup and licensing may
 have requirements that Wine does not implement.
 
+Office LTSC 2024 was tested with Microsoft's ODT 16.0.20527.20150 and the
+`ProPlus2024Volume` / `PerpetualVL2024` configuration. The ODT downloads its
+payload when the 32-bit Secur32 module has GnuTLS support, but `/configure`
+currently fails during Office App-V package registration (`30175`,
+`OISVAPI::ConfigurePackage`, `0x80070057`); `WINWORD.EXE` then fails to
+initialize `AppVIsvSubsystems64.dll`. Office 2024 is therefore not yet
+installable or confirmed runnable with WineOffice.
+
 ### Build out of tree
 
 Install Wine's normal build dependencies first. On Debian/Ubuntu, begin with
@@ -43,7 +51,8 @@ sudo apt build-dep wine
 sudo dpkg --add-architecture i386
 sudo apt update
 sudo apt install build-essential gcc-multilib g++-multilib flex bison \
-    pkg-config libx11-dev libx11-dev:i386 libxext-dev:i386 \
+    pkg-config libgnutls28-dev libgnutls28-dev:i386 \
+    libx11-dev libx11-dev:i386 libxext-dev:i386 \
     libxfixes-dev:i386 libxcursor-dev:i386 libxi-dev:i386 \
     libxrandr-dev:i386 libxrender-dev:i386 libxinerama-dev:i386 \
     libxcomposite-dev:i386 libxdamage-dev:i386 libxkbfile-dev:i386 \

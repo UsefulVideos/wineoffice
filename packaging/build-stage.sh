@@ -47,4 +47,24 @@ if [ -n "$wine64_dir" ]; then
 fi
 
 make -C "$build_dir" install DESTDIR="$stage"
+
+validate_schannel_module()
+{
+    arch=$1
+    module=$stage/opt/wineoffice/lib/wine/$arch-unix/secur32.so
+    if [ ! -f "$module" ]; then
+        printf 'Missing %s Schannel Unix module: %s\n' "$arch" "$module" >&2
+        exit 1
+    fi
+    if ! nm -D "$module" 2>/dev/null | grep -Fq '__wine_unix_call_funcs' ||
+       ! strings "$module" | grep -Fq 'libgnutls.so.30'; then
+        printf '%s Schannel Unix module lacks GnuTLS support; install the matching GnuTLS development files and rebuild.\n' \
+            "$arch" >&2
+        exit 1
+    fi
+}
+
+validate_schannel_module i386
+validate_schannel_module x86_64
+
 "$script_dir/install-launchers.sh" "$stage/opt/wineoffice"
