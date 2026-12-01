@@ -1,11 +1,9 @@
-Source: wineoffice
+Package: wineoffice
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: WineOffice contributors
 Section: contrib/otherosfs
 Priority: optional
-Maintainer: WineOffice contributors
-Standards-Version: 4.6.2
-
-Package: wineoffice
-Architecture: @ARCH@
 Depends: libc6, libx11-6
 Description: Isolated Wine runtime for Office application testing
  WineOffice is a separately installed Wine fork intended for isolated

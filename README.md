@@ -263,10 +263,12 @@ mkdir -p ~/wineoffice-dist
 
 The GitHub Actions workflow builds the 32/64-bit Wine tree and creates all
 package formats when a GitHub Release is published. Use its manual dispatch
-to validate packaging without publishing. In forks, release assets are
-uploaded to the repository that owns the release; Arch metadata defaults to
-`UsefulVideos/wineoffice` for local builds and follows `GITHUB_REPOSITORY` in
-Actions.
+to validate packaging without publishing. If only a packaging job needs a
+retry, pass the successful build run's `build_run_id` to reuse its
+`wineoffice-build-products` artifact (retained for two days) instead of
+rebuilding Wine. In forks, release assets are uploaded to the repository that
+owns the release; Arch metadata defaults to `UsefulVideos/wineoffice` for local
+builds and follows `GITHUB_REPOSITORY` in Actions.
 
 Install the corresponding packaging tools (`zstd`, `appimagetool`,
 `snapcraft`, `flatpak-builder`, `rpmbuild`, `dpkg-deb`, or Arch `makepkg`).

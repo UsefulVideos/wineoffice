@@ -14,8 +14,13 @@ on:
         required: false
         default: false
         type: boolean
+      build_run_id:
+        description: Reuse the build artifact from a completed workflow run
+        required: false
+        type: string
 
 permissions:
+  actions: read
   contents: read
 
 defaults:
@@ -24,6 +29,7 @@ defaults:
 
 jobs:
   build:
+    if: github.event_name == 'release' || inputs.build_run_id == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -80,6 +86,7 @@ jobs:
 
   packages-tarball:
     needs: build
+    if: always() && (needs.build.result == 'success' || inputs.build_run_id != '')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -93,6 +100,8 @@ jobs:
         with:
           name: wineoffice-build-products
           path: build-products
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build tarball packages natively
         run: |
@@ -111,6 +120,7 @@ jobs:
 
   packages-appimage:
     needs: build
+    if: always() && (needs.build.result == 'success' || inputs.build_run_id != '')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -128,6 +138,8 @@ jobs:
         with:
           name: wineoffice-build-products
           path: build-products
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build AppImage natively
         env:
@@ -148,6 +160,7 @@ jobs:
 
   packages-snap:
     needs: build
+    if: always() && (needs.build.result == 'success' || inputs.build_run_id != '')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -162,6 +175,8 @@ jobs:
         with:
           name: wineoffice-build-products
           path: build-products
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Snap natively
         run: |
@@ -179,6 +194,7 @@ jobs:
 
   packages-flatpak:
     needs: build
+    if: always() && (needs.build.result == 'success' || inputs.build_run_id != '')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -194,6 +210,8 @@ jobs:
         with:
           name: wineoffice-build-products
           path: build-products
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Flatpak natively
         run: |
@@ -211,6 +229,7 @@ jobs:
 
   packages-deb:
     needs: build
+    if: always() && (needs.build.result == 'success' || inputs.build_run_id != '')
     runs-on: ubuntu-24.04
     container:
       image: ubuntu:24.04
@@ -226,6 +245,8 @@ jobs:
         with:
           name: wineoffice-build-products
           path: build-products
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build DEB in Ubuntu container
         run: |
@@ -243,6 +264,7 @@ jobs:
 
   packages-rpm:
     needs: build
+    if: always() && (needs.build.result == 'success' || inputs.build_run_id != '')
     runs-on: ubuntu-24.04
     container:
       image: fedora:latest
@@ -256,6 +278,8 @@ jobs:
         with:
           name: wineoffice-build-products
           path: build-products
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build RPM in Fedora container
         run: |
@@ -273,6 +297,7 @@ jobs:
 
   packages-arch:
     needs: build
+    if: always() && (needs.build.result == 'success' || inputs.build_run_id != '')
     runs-on: ubuntu-24.04
     container:
       image: archlinux:base-devel
@@ -286,6 +311,8 @@ jobs:
         with:
           name: wineoffice-build-products
           path: build-products
+          run-id: ${{ inputs.build_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Arch package
         env:

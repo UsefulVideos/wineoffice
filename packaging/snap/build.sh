@@ -25,5 +25,5 @@ version=$(sed -n 's/^Wine version //p' "$script_dir/../../VERSION" | head -n 1)
 sed -i "s/^version: '1.0'$/version: '$version'/" "$work/snapcraft.yaml"
 (
     cd "$work"
-    snapcraft pack --output "$output_dir/wineoffice.snap"
+    snapcraft pack --destructive-mode --output "$output_dir"
 )

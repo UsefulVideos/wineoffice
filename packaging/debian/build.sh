@@ -25,6 +25,7 @@ ln -s /opt/wineoffice/bin/wineoffice "$root/usr/bin/wineoffice"
 architecture=${DEB_HOST_ARCH:-$(dpkg --print-architecture)}
 version=$(sed -n 's/^Wine version //p' "$script_dir/../../VERSION" | head -n 1)
 [ -n "$version" ] || version=1.0
-sed -e "s/@ARCH@/$architecture/" "$script_dir/control.in" >"$root/DEBIAN/control"
+sed -e "s/@ARCH@/$architecture/" -e "s/@VERSION@/$version/" \
+    "$script_dir/control.in" >"$root/DEBIAN/control"
 install -m 644 "$script_dir/copyright" "$root/DEBIAN/copyright"
 dpkg-deb --root-owner-group --build "$root" "$output_dir/wineoffice_${version}_${architecture}.deb"

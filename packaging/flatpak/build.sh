@@ -20,6 +20,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 cp "$script_dir/org.wineoffice.WineOffice.yml" "$work/manifest.yml"
 cp -a "$stage/opt/wineoffice" "$work/wineoffice"
-flatpak-builder --force-clean --repo="$work/repo" "$work/build" "$work/manifest.yml"
+flatpak-builder --user --install-deps-from=flathub --force-clean \
+    --repo="$work/repo" "$work/build" "$work/manifest.yml"
 flatpak build-bundle "$work/repo" "$output_dir/wineoffice.flatpak" \
     org.wineoffice.WineOffice stable
