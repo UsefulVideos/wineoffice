@@ -335,7 +335,16 @@ jobs:
           retention-days: 2
 
   publish:
-    if: github.event_name == 'release' || (inputs.publish_release && inputs.release_tag != '')
+    if: >-
+      always() &&
+      needs['packages-tarball'].result == 'success' &&
+      needs['packages-appimage'].result == 'success' &&
+      needs['packages-snap'].result == 'success' &&
+      needs['packages-flatpak'].result == 'success' &&
+      needs['packages-deb'].result == 'success' &&
+      needs['packages-rpm'].result == 'success' &&
+      needs['packages-arch'].result == 'success' &&
+      (github.event_name == 'release' || (inputs.publish_release && inputs.release_tag != ''))
     needs: [packages-tarball, packages-appimage, packages-snap, packages-flatpak, packages-deb, packages-rpm, packages-arch]
     runs-on: ubuntu-24.04
     permissions:
