@@ -85,6 +85,66 @@ L"<?xml version='1.0'?>"
 "</Schema>";
 
 static const WCHAR xsd_schema1_uri[] = L"x-schema:test1.xsd";
+static const WCHAR utf16_xsd_schema[] =
+L"<?xml version='1.0' encoding='utf-16'?>"
+"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' targetNamespace='urn:test:utf16'>"
+"<xs:annotation><xs:documentation>Office caf\u00e9</xs:documentation></xs:annotation>"
+"<xs:element name='root' type='xs:string'/>"
+"</xs:schema>";
+
+struct test_schema_node
+{
+    IXMLDOMNode IXMLDOMNode_iface;
+    ULONG ref;
+};
+
+static HRESULT WINAPI test_schema_node_QueryInterface(IXMLDOMNode *iface, REFIID riid, void **out)
+{
+    if (IsEqualGUID(riid, &IID_IUnknown) || IsEqualGUID(riid, &IID_IXMLDOMNode))
+    {
+        *out = iface;
+        IXMLDOMNode_AddRef(iface);
+        return S_OK;
+    }
+
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI test_schema_node_AddRef(IXMLDOMNode *iface)
+{
+    struct test_schema_node *node = (struct test_schema_node *)iface;
+    return ++node->ref;
+}
+
+static ULONG WINAPI test_schema_node_Release(IXMLDOMNode *iface)
+{
+    struct test_schema_node *node = (struct test_schema_node *)iface;
+    return --node->ref;
+}
+
+static HRESULT WINAPI test_schema_node_get_nodeType(IXMLDOMNode *iface, DOMNodeType *type)
+{
+    UNREFERENCED_PARAMETER(iface);
+    *type = NODE_ELEMENT;
+    return S_OK;
+}
+
+static HRESULT WINAPI test_schema_node_get_xml(IXMLDOMNode *iface, BSTR *xml)
+{
+    UNREFERENCED_PARAMETER(iface);
+    *xml = SysAllocString(utf16_xsd_schema);
+    return *xml ? S_OK : E_OUTOFMEMORY;
+}
+
+static const IXMLDOMNodeVtbl test_schema_node_vtbl =
+{
+    .QueryInterface = test_schema_node_QueryInterface,
+    .AddRef = test_schema_node_AddRef,
+    .Release = test_schema_node_Release,
+    .get_nodeType = test_schema_node_get_nodeType,
+    .get_xml = test_schema_node_get_xml,
+};
 
 static const WCHAR szDatatypeXDR[] =
 L"<Schema xmlns='urn:schemas-microsoft-com:xml-data'\n"
@@ -1232,6 +1292,27 @@ static const xdr_datatypes xdr_datatypes_data[] = {
     { NULL }
 };
 
+static void test_utf16_xsd_schema(void)
+{
+    IXMLDOMSchemaCollection *cache;
+    struct test_schema_node node = {{&test_schema_node_vtbl}, 1};
+    VARIANT schema;
+    HRESULT hr;
+
+    cache = create_cache(&IID_IXMLDOMSchemaCollection);
+    if (!cache) return;
+
+    VariantInit(&schema);
+    V_VT(&schema) = VT_UNKNOWN;
+    V_UNKNOWN(&schema) = (IUnknown *)&node.IXMLDOMNode_iface;
+    hr = IXMLDOMSchemaCollection_add(cache, _bstr_(L"urn:test:utf16"), schema);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+
+    VariantClear(&schema);
+    IXMLDOMSchemaCollection_Release(cache);
+    free_bstrs();
+}
+
 static void test_XDR_datatypes(void)
 {
     IXMLDOMDocument2 *doc, *schema, *doc2;
@@ -1545,6 +1626,7 @@ START_TEST(schema)
     test_length();
     test_collection_content();
     test_XDR_schemas();
+    test_utf16_xsd_schema();
     test_XDR_datatypes();
     test_dispex();
 

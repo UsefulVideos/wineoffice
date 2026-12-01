@@ -60,9 +60,11 @@ EOF
 chmod 755 "$work/staged/bin/wine" "$work/staged/bin/wineserver"
 
 "$work/staged/bin/wineoffice-cfg" --default-prefix
+[ -d "$HOME/.wineoffice" ]
 grep -Fq "wine|$HOME/.wineoffice|$work/staged/lib/wine/i386-windows/winecfg.exe|--default-prefix" \
     "$WINEOFFICE_LAUNCH_LOG"
 WINEPREFIX=$work/custom-prefix PATH="$work/staged/bin:$PATH" wineoffice-cfg --override-prefix
+[ -d "$work/custom-prefix" ]
 grep -Fq "wine|$work/custom-prefix|$work/staged/lib/wine/i386-windows/winecfg.exe|--override-prefix" \
     "$WINEOFFICE_LAUNCH_LOG"
 
@@ -98,8 +100,16 @@ touch "$work/staged/lib/wine/x86_64-windows/wineboot.exe"
 WINEARCH=win64 WINEPREFIX=$work/prefixes/new64 "$work/staged/bin/wineoffice-boot" --init
 grep -Fq "wine64|$work/prefixes/new64|$work/staged/lib/wine/x86_64-windows/wineboot.exe --init" \
     "$WINEOFFICE_LAUNCH_LOG"
+WINEARCH=win64 WINEPREFIX=$work/new-boot-prefix "$work/staged/bin/wineoffice-boot" --init
+[ -d "$work/new-boot-prefix" ]
+grep -Fq "wine64|$work/new-boot-prefix|$work/staged/lib/wine/x86_64-windows/wineboot.exe --init" \
+    "$WINEOFFICE_LAUNCH_LOG"
 
 mkdir -p "$work/fake-bin" "$work/builds/build32" "$work/builds/build64"
+mkdir -p "$work/builds/build32/dlls/winewayland.drv" \
+    "$work/builds/build64/dlls/winewayland.drv"
+touch "$work/builds/build32/dlls/winewayland.drv/Makefile" \
+    "$work/builds/build64/dlls/winewayland.drv/Makefile"
 cat >"$work/builds/build32/Makefile" <<'EOF'
 prefix = /opt/wineoffice
 wine64dir = ../build64
@@ -127,6 +137,10 @@ case "$build_dir" in
         touch "$prefix/lib/wine/x86_64-windows/winecfg.exe" \
             "$prefix/lib/wine/x86_64-windows/wineboot.exe" \
             "$prefix/lib/wine/x86_64-unix/secur32.so"
+        if [ "${WINEOFFICE_TEST_MISSING_WAYLAND:-}" != x86_64 ]; then
+            touch "$prefix/lib/wine/x86_64-windows/winewayland.drv" \
+                "$prefix/lib/wine/x86_64-unix/winewayland.so"
+        fi
         ;;
     */build32)
         printf 'wine32-loader\n' >"$prefix/bin/wine"
@@ -135,6 +149,10 @@ case "$build_dir" in
         touch "$prefix/lib/wine/i386-windows/winecfg.exe" \
             "$prefix/lib/wine/i386-windows/wineboot.exe" \
             "$prefix/lib/wine/i386-unix/secur32.so"
+        if [ "${WINEOFFICE_TEST_MISSING_WAYLAND:-}" != i386 ]; then
+            touch "$prefix/lib/wine/i386-windows/winewayland.drv" \
+                "$prefix/lib/wine/i386-unix/winewayland.so"
+        fi
         ;;
     *) exit 1 ;;
 esac
@@ -167,6 +185,10 @@ PATH="$work/fake-bin:$PATH" "$script_dir/build-stage.sh" \
 [ "$(cat "$work/build-stage/opt/wineoffice/bin/wine")" = wine32-loader ]
 [ "$(cat "$work/build-stage/opt/wineoffice/bin/wine64")" = wine64-loader ]
 [ -x "$work/build-stage/opt/wineoffice/bin/wineserver" ]
+[ -f "$work/build-stage/opt/wineoffice/lib/wine/i386-windows/winewayland.drv" ]
+[ -f "$work/build-stage/opt/wineoffice/lib/wine/i386-unix/winewayland.so" ]
+[ -f "$work/build-stage/opt/wineoffice/lib/wine/x86_64-windows/winewayland.drv" ]
+[ -f "$work/build-stage/opt/wineoffice/lib/wine/x86_64-unix/winewayland.so" ]
 
 if WINEOFFICE_TEST_MISSING_GNUTLS=i386 PATH="$work/fake-bin:$PATH" \
     "$script_dir/build-stage.sh" "$work/builds/build32" "$work/build-stage-broken" \
@@ -175,6 +197,14 @@ if WINEOFFICE_TEST_MISSING_GNUTLS=i386 PATH="$work/fake-bin:$PATH" \
     exit 1
 fi
 grep -Fq 'i386 Schannel Unix module lacks GnuTLS support' "$work/build-stage-error"
+
+if WINEOFFICE_TEST_MISSING_WAYLAND=i386 PATH="$work/fake-bin:$PATH" \
+    "$script_dir/build-stage.sh" "$work/builds/build32" "$work/build-stage-wayland-broken" \
+    2>"$work/build-stage-wayland-error"; then
+    printf 'Expected a configured but missing i386 Wayland driver to fail staging.\n' >&2
+    exit 1
+fi
+grep -Fq 'i386 Wayland driver was configured but not installed' "$work/build-stage-wayland-error"
 
 "$bindir/wineoffice-office" apply office2007-32 office2007 >/dev/null
 [ "$(wc -l <"$WINEOFFICE_TEST_LOG")" -eq 2 ]

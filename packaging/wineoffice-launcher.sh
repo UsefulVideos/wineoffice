@@ -61,6 +61,11 @@ fi
 WINEPREFIX=${WINEPREFIX:-"${HOME:?HOME must be set}/.wineoffice"}
 export WINEPREFIX
 
+if ! mkdir -p -- "$WINEPREFIX"; then
+    printf 'wineoffice: unable to create WINEPREFIX directory: %s\n' "$WINEPREFIX" >&2
+    exit 1
+fi
+
 if [ "$command" = wine ] && [ -x "$bindir/wine64" ]; then
     if [ -f "$WINEPREFIX/system.reg" ]; then
         if grep -q '^#arch=win64$' "$WINEPREFIX/system.reg"; then

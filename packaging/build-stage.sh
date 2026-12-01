@@ -67,4 +67,27 @@ validate_schannel_module()
 validate_schannel_module i386
 validate_schannel_module x86_64
 
+validate_wayland_driver()
+{
+    arch=$1
+    build_tree=$2
+    if [ ! -f "$build_tree/dlls/winewayland.drv/Makefile" ]; then
+        return
+    fi
+
+    for module in \
+        "$stage/opt/wineoffice/lib/wine/$arch-windows/winewayland.drv" \
+        "$stage/opt/wineoffice/lib/wine/$arch-unix/winewayland.so"; do
+        if [ ! -f "$module" ]; then
+            printf '%s Wayland driver was configured but not installed: %s\n' "$arch" "$module" >&2
+            exit 1
+        fi
+    done
+}
+
+if [ -n "$wine64_dir" ]; then
+    validate_wayland_driver x86_64 "$wine64_build_dir"
+fi
+validate_wayland_driver i386 "$build_dir"
+
 "$script_dir/install-launchers.sh" "$stage/opt/wineoffice"

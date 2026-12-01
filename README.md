@@ -33,11 +33,16 @@ have requirements that Wine does not implement.
 
 Office LTSC 2024 was tested with Microsoft's ODT 16.0.20527.20150 and the
 `ProPlus2024Volume` / `PerpetualVL2024` configuration. The ODT downloads its
-payload when the 32-bit Secur32 module has GnuTLS support, but `/configure`
-currently fails during Office App-V package registration (`30175`,
-`OISVAPI::ConfigurePackage`, `0x80070057`); `WINWORD.EXE` then fails to
-initialize `AppVIsvSubsystems64.dll`. Office 2024 is therefore not yet
-installable or confirmed runnable with WineOffice.
+payload when the 32-bit Secur32 module has GnuTLS support. A later `/configure`
+retry, with rebuilt MSXML modules temporarily installed in both prefix
+architectures, reported successful `OfficeVirtRegistration`, but failed during
+`InstallTaskIntegrateinstall` at `Licenses Installation` with `0x80000100`
+(ODT error `17002`). An earlier attempt had failed during App-V registration
+(`30175`, `OISVAPI::ConfigurePackage`, `0x80070057`); the retries do not prove
+that the MSXML parser change caused App-V registration to succeed. The exact
+cause of the later licensing-stage error remains under investigation. Office
+2024 is therefore not yet confirmed installable or runnable with WineOffice;
+WineOffice does not bypass Microsoft licensing or activation.
 
 ### Build out of tree
 
@@ -110,6 +115,9 @@ Git.
 `winecfg.exe` and `wineboot.exe` from the installed `lib/wine/*-windows`
 directory through Wine, rather than looking for native commands in `bin/`.
 They inherit an explicitly set `WINEPREFIX`, or default to `$HOME/.wineoffice`.
+The launcher creates the prefix directory if it is missing; use
+`wineoffice-prefix create` or run `wineoffice-boot` to initialize a new prefix
+before starting an Office installer.
 `wineoffice-server` calls the native `wineserver` executable in `bin/`, and
 `wineoffice64` uses `bin/wine64` when present, otherwise `bin/wine`. The main
 `wineoffice` wrapper selects `wine64` for an initialized 64-bit prefix, and
@@ -184,7 +192,9 @@ wineoffice-prefix run office-2021 -- start /unix /path/to/setup.exe
 command link is not installed, invoke it by its full path. The default wrapper
 uses `$HOME/.wineoffice`; `wineoffice-prefix` stores named prefixes underneath
 that directory. A caller-provided `WINEPREFIX` always takes precedence for
-direct `wineoffice` calls. Prefixes are independent from WineHQ Wine.
+direct `wineoffice` calls. `wineoffice-prefix create` completes initial
+`wineboot` setup before returning; let it finish before launching Office setup,
+especially Click-to-Run. Prefixes are independent from WineHQ Wine.
 
 Use the installer included with the Office media (for example, an MSI through
 `wineoffice msiexec /i ...`) and retain the appropriate Microsoft license.
@@ -227,6 +237,44 @@ The helper writes traces under `$HOME/.wineoffice/logs/`. A caller-provided
 `WINEDEBUG` takes precedence over a preset. For ordinary launches, standard
 Wine variables such as `WINEPREFIX`, `WINEDLLPATH`, and `LD_LIBRARY_PATH`
 remain available.
+
+#### Native Wayland
+
+WineOffice includes Wine's native Wayland driver when Wayland development
+libraries are available for the relevant architecture. Multilib builds need
+both the 64-bit and 32-bit Wayland development libraries to support 32-bit
+windows under WoW64. Packaging checks that a configured driver was actually
+installed for each architecture.
+
+The default driver preference is `mac,x11,wayland`. On a Wayland desktop with
+XWayland available, Wine therefore usually chooses X11/XWayland. To select
+native Wayland for one prefix, with all applications in that prefix closed:
+
+```
+prefix="$HOME/.wineoffice/office-2024"
+WINEPREFIX="$prefix" wineoffice reg add 'HKCU\Software\Wine\Drivers' \
+    /v Graphics /d wayland /f
+WINEPREFIX="$prefix" wineoffice-server -k
+WINEPREFIX="$prefix" wineoffice /path/to/setup.exe
+```
+
+Remove the `Graphics` value and restart the prefix's wineserver to return to
+the default driver selection:
+
+```
+WINEPREFIX="$prefix" wineoffice reg delete 'HKCU\Software\Wine\Drivers' /v Graphics /f
+WINEPREFIX="$prefix" wineoffice-server -k
+```
+
+Wayland support does not currently imply full DirectComposition support.
+`dlls/dcomp/device.c` still has unimplemented device-creation entry points;
+this is a plausible contributor to black or partially painted modern Office
+windows, but screenshots alone do not establish the cause. Capture
+`WINEDEBUG=+dcomp,+waylanddrv` output from a failing setup to distinguish
+DirectComposition failures from Wayland/backend issues.
+On the tested KDE compositor, the driver connects but reports that the
+optional `zwlr_data_control_manager_v1` protocol is unavailable; clipboard
+integration may therefore be limited, independently of window rendering.
 
 ### MSXML implementation and focused tests
 
