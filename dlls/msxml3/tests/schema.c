@@ -96,10 +96,20 @@ L"<?xml version='1.0' encoding='utf-16'?>"
 static const WCHAR utf8_schema_document[] =
 L"<root xmlns='urn:test:utf16'>caf\u00e9</root>";
 
+static const WCHAR office_pattern_schema[] =
+L"<?xml version='1.0' encoding='utf-8'?>"
+"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' targetNamespace='urn:test:office-pattern'>"
+"<xs:element name='root'><xs:simpleType><xs:restriction base='xs:string'>"
+"<xs:pattern value='[^\\uFDD0-\\uFDEF\\uFFF9-\\uFFFF\\p{IsPrivateUse}]+'/>"
+"<xs:pattern value='[^&quot;&amp;&lt;&gt;\\u0000-\\u0020]+ '/>"
+"</xs:restriction></xs:simpleType></xs:element>"
+"</xs:schema>";
+
 struct test_schema_node
 {
     IXMLDOMNode IXMLDOMNode_iface;
     ULONG ref;
+    const WCHAR *xml;
 };
 
 static HRESULT WINAPI test_schema_node_QueryInterface(IXMLDOMNode *iface, REFIID riid, void **out)
@@ -136,8 +146,8 @@ static HRESULT WINAPI test_schema_node_get_nodeType(IXMLDOMNode *iface, DOMNodeT
 
 static HRESULT WINAPI test_schema_node_get_xml(IXMLDOMNode *iface, BSTR *xml)
 {
-    UNREFERENCED_PARAMETER(iface);
-    *xml = SysAllocString(utf8_schema_with_utf16_declaration);
+    struct test_schema_node *node = (struct test_schema_node *)iface;
+    *xml = SysAllocString(node->xml);
     return *xml ? S_OK : E_OUTOFMEMORY;
 }
 
@@ -1301,7 +1311,8 @@ static void test_schema_encoding_override(void)
     IXMLDOMSchemaCollection *cache;
     IXMLDOMDocument2 *doc;
     IXMLDOMParseError *err;
-    struct test_schema_node node = {{&test_schema_node_vtbl}, 1};
+    struct test_schema_node node = {{&test_schema_node_vtbl}, 1,
+                                    utf8_schema_with_utf16_declaration};
     VARIANT schema;
     VARIANT_BOOL loaded;
     LONG error_code;
@@ -1350,6 +1361,27 @@ static void test_schema_encoding_override(void)
     }
 
     IXMLDOMDocument2_Release(doc);
+    IXMLDOMSchemaCollection_Release(cache);
+    free_bstrs();
+}
+
+static void test_schema_office_patterns(void)
+{
+    IXMLDOMSchemaCollection *cache;
+    struct test_schema_node node = {{&test_schema_node_vtbl}, 1, office_pattern_schema};
+    VARIANT schema;
+    HRESULT hr;
+
+    cache = create_cache(&IID_IXMLDOMSchemaCollection);
+    if (!cache) return;
+
+    VariantInit(&schema);
+    V_VT(&schema) = VT_UNKNOWN;
+    V_UNKNOWN(&schema) = (IUnknown *)&node.IXMLDOMNode_iface;
+    hr = IXMLDOMSchemaCollection_add(cache, _bstr_(L"urn:test:office-pattern"), schema);
+    ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
+    VariantClear(&schema);
+
     IXMLDOMSchemaCollection_Release(cache);
     free_bstrs();
 }
@@ -1668,6 +1700,7 @@ START_TEST(schema)
     test_collection_content();
     test_XDR_schemas();
     test_schema_encoding_override();
+    test_schema_office_patterns();
     test_XDR_datatypes();
     test_dispex();
 

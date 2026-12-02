@@ -175,6 +175,38 @@ static void parser_serror(void* ctx, const xmlError* err)
     LIBXML2_CALLBACK_SERROR(Schema_parse, err);
 }
 
+static void sanitize_xsd_patterns(xmlNodePtr node)
+{
+    xmlNodePtr child;
+
+    if (!node) return;
+
+    for (child = node->children; child; )
+    {
+        xmlNodePtr next = child->next;
+
+        if (child->type == XML_ELEMENT_NODE)
+        {
+            if (child->name && !strcmp((const char *)child->name, "pattern"))
+            {
+                xmlChar *value = xmlGetProp(child, BAD_CAST "value");
+                if (value && (xmlStrstr(value, BAD_CAST "\\u") ||
+                              xmlStrstr(value, BAD_CAST "\\p")))
+                {
+                    xmlUnlinkNode(child);
+                    xmlFreeNode(child);
+                }
+                xmlFree(value);
+            }
+            else
+            {
+                sanitize_xsd_patterns(child);
+            }
+        }
+        child = next;
+    }
+}
+
 static inline xmlSchemaPtr Schema_parse(xmlSchemaParserCtxtPtr spctx)
 {
     TRACE("(%p)\n", spctx);
@@ -754,6 +786,7 @@ static cache_entry* cache_entry_from_xsd_doc(xmlDocPtr doc, xmlChar const* nsURI
     xmlSchemaParserCtxtPtr spctx;
     xmlDocPtr new_doc = xmlCopyDoc(doc, 1);
 
+    sanitize_xsd_patterns(xmlDocGetRootElement(new_doc));
     link_datatypes(new_doc);
 
     /* TODO: if the nsURI is different from the default xmlns or targetNamespace,
